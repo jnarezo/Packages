@@ -1,0 +1,5 @@
+Packages requires the Windows App Runtime 2.7 or a compatible newer 2.x revision for your architecture. Install it from Microsoft before running Packages.
+
+https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads
+
+Packages is GPLv3 with an additional permission for the Windows App SDK. Microsoft components are licensed separately. See LICENSE, LICENSE-EXCEPTION.md, and the Licenses directory included with Packages.

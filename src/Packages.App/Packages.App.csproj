@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Packages</AssemblyName>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <ApplicationIcon>Assets/Packages.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PublishAot>true</PublishAot>
+    <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)' == ''">false</WindowsAppSDKSelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Update="Assets\Packages.png;Assets\Packages.ico"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <ProjectReference Include="../Packages.Application/Packages.Application.csproj" />
+    <ProjectReference Include="../Packages.Infrastructure/Packages.Infrastructure.csproj" />
+    <ProjectReference Include="../Packages.Providers.WinGet/Packages.Providers.WinGet.csproj" />
+    <ProjectReference Include="../Packages.Providers.Scoop/Packages.Providers.Scoop.csproj" />
+    <ProjectReference Include="../Packages.Providers.Chocolatey/Packages.Providers.Chocolatey.csproj" />
+  </ItemGroup>
+  <!-- WindowsAppSDK #6394: unpackaged Native AOT publish omits the app's compiled XAML and resource index. -->
+  <Target Name="CopyPublishedXamlResources" AfterTargets="Publish">
+    <ItemGroup>
+      <_AppXamlResources Include="$(OutputPath)**/*.xbf" />
+      <_AppXamlResources Include="$(OutputPath)$(AssemblyName).pri" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AppXamlResources)"
+          DestinationFiles="@(_AppXamlResources->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

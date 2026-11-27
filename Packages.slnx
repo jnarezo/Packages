@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Packages.App/Packages.App.csproj" />
+    <Project Path="src/Packages.Application/Packages.Application.csproj" />
+    <Project Path="src/Packages.Core/Packages.Core.csproj" />
+    <Project Path="src/Packages.Infrastructure/Packages.Infrastructure.csproj" />
+    <Project Path="src/Packages.Platform.Windows/Packages.Platform.Windows.csproj" />
+    <Project Path="src/Packages.Providers.Chocolatey/Packages.Providers.Chocolatey.csproj" />
+    <Project Path="src/Packages.Providers.Scoop/Packages.Providers.Scoop.csproj" />
+    <Project Path="src/Packages.Providers.WinGet/Packages.Providers.WinGet.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Packages.Tests/Packages.Tests.csproj" />
+  </Folder>
+</Solution>

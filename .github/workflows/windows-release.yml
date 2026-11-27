@@ -1,0 +1,96 @@
+name: Windows release
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Package Windows ${{ matrix.architecture }}
+    if: github.ref_type == 'tag'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: x64
+            runner: windows-2025
+          - architecture: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Check release tag
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $version = (Get-Content version.txt -Raw).Trim()
+          if ($env:RELEASE_TAG -cne "v$version") { throw "The release tag and application version differ." }
+      - name: Test the tagged release
+        run: dotnet test tests/Packages.Tests -c Release
+      - name: Restore WiX
+        run: dotnet tool restore
+      - name: Build and package Windows
+        run: |
+          ./scripts/Publish-Windows.ps1 -Architecture ${{ matrix.architecture }}
+          ./scripts/New-WindowsPackages.ps1 -Architecture ${{ matrix.architecture }}
+      - name: Attest the ZIP and MSI
+        if: ${{ !github.event.repository.private || vars.ENABLE_PRIVATE_ATTESTATIONS == 'true' }}
+        uses: actions/attest@v4
+        with:
+          subject-path: artifacts/release/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.architecture }}
+          path: |
+            artifacts/release/*.zip
+            artifacts/release/*.msi
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Verify and attach release assets
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: release
+          merge-multiple: true
+      - name: Verify and publish
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          VERIFY_PROVENANCE: ${{ !github.event.repository.private || vars.ENABLE_PRIVATE_ATTESTATIONS == 'true' }}
+        run: |
+          stem="Packages-${RELEASE_TAG#v}-win"
+          files=("$stem-x64-portable.zip" "$stem-x64.msi" "$stem-arm64-portable.zip" "$stem-arm64.msi")
+          gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null
+          for file in "${files[@]}"; do
+            test -s "$file"
+            if [ "$VERIFY_PROVENANCE" = "true" ]; then
+              gh attestation verify "$file" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/windows-release.yml" --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+            fi
+          done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          gh release upload "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt --clobber

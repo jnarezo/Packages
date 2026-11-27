@@ -1,0 +1,30 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Packages" Manufacturer="Packages contributors" Version="$(AppVersion)"
+           UpgradeCode="57A52B73-E600-4F64-B717-178B5A470BFE" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Packages is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="PackagesIcon" SourceFile="$(PayloadDir)\Assets\Packages.ico" />
+    <Property Id="ARPPRODUCTICON" Value="PackagesIcon" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Packages">
+        <Component Id="ApplicationExecutable" Guid="4369ADFA-1C50-4906-9608-60545FCDF8B3">
+          <File Id="PackagesExe" Source="$(PayloadDir)\Packages.exe" KeyPath="yes">
+            <Shortcut Id="PackagesShortcut" Directory="ProgramMenuFolder" Name="Packages"
+                      WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="PackagesIcon" />
+          </File>
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="PackagesFiles">
+      <Files Directory="INSTALLFOLDER" Include="$(PayloadDir)\**">
+        <Exclude Files="$(PayloadDir)\Packages.exe" />
+        <Exclude Files="$(PayloadDir)\**\*.pdb" />
+        <Exclude Files="$(PayloadDir)\*.pdb" />
+      </Files>
+      <ComponentRef Id="ApplicationExecutable" />
+    </Feature>
+  </Package>
+</Wix>
