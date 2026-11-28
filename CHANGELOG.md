@@ -1,4 +1,11 @@
-﻿# Changelog
+# Changelog
+
+## [1.0.1](https://github.com/jnarezo/Packages/compare/v1.0.0...v1.0.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* install Packages per user and repair the Start menu shortcut ([5fcd748](https://github.com/jnarezo/Packages/commit/5fcd74882af91d8bac948aaa6d6d3c4da2e170c1))
 
 ## 1.0.0
 
