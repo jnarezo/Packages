@@ -12,7 +12,7 @@
   <a href="#screenshots">Screenshots</a>
 </p>
 
-![Packages Home showing the new logo, package manager availability, and quick searches](docs/screenshots/home.jpg)
+![Package listing showing available icon, name, package manager, and extra details](docs/screenshots/listing.png)
 
 ## Features
 
@@ -91,7 +91,15 @@ Report a bug or propose a change in [GitHub Issues](https://github.com/jnarezo/W
 
 ### Discover packages
 
-![Packages Discover showing search results for PowerToys and install buttons](docs/screenshots/discover.jpg)
+![Packages Discover page showing search results for 7z and install buttons](docs/screenshots/discover.png)
+
+### View installed packages
+
+![Packages Installed page showing installed packages and remove buttons](docs/screenshots/installed.png)
+
+### View available updates
+
+![Packages Updates page showing packages with available updates and update buttons](docs/screenshots/updates.png)
 
 ## License
 
