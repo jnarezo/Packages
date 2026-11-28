@@ -121,7 +121,6 @@ const features = [
       >
         <div class="download-panel">
           <div>
-            <p class="eyebrow">Version {version}</p>
             <h2 id="download-title">Download Packages</h2>
             <p>
               Choose a per-user installer or take the portable version with you.
@@ -133,13 +132,16 @@ const features = [
                 const asset = `${repository}/releases/download/v${version}/Packages-${version}-win-${architecture}`;
                 return (
                   <div class="download-option">
-                    <h3>{architecture === "arm64" ? "ARM64" : "x64"}</h3>
+                    <h3>
+                      {architecture === "arm64" ? "ARM64" : "x64"}{" "}
+                      <span class="download-version">v{version}</span>
+                    </h3>
                     <div class="actions">
                       <ButtonLink variant="primary" href={`${asset}.msi`}>
                         Installer
                       </ButtonLink>
                       <ButtonLink href={`${asset}-portable.zip`}>
-                        Portable ZIP
+                        Portable (.zip)
                       </ButtonLink>
                     </div>
                   </div>
