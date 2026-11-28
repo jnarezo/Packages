@@ -60,6 +60,19 @@ const features = [
   <body>
     <a class="skip" href="#content">Skip to content</a>
     <SiteHeader repository={repository} />
+    <script>
+      const header = document.querySelector<HTMLElement>(".site-header");
+
+      if (header) {
+        const updateHeader = () => {
+          header.toggleAttribute("data-scrolled", window.scrollY > 0);
+        };
+
+        updateHeader();
+        window.addEventListener("scroll", updateHeader, { passive: true });
+        window.addEventListener("pageshow", updateHeader);
+      }
+    </script>
 
     <main id="content">
       <section class="hero">

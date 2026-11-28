@@ -53,9 +53,17 @@
 * {
   box-sizing: border-box;
 }
+html {
+  scroll-padding-top: 4.5rem;
+}
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
+  }
+  .site-header {
+    transition:
+      background-color 200ms ease,
+      backdrop-filter 200ms ease;
   }
 }
 body {
@@ -92,7 +100,16 @@ img {
 }
 
 .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: var(--surface);
+  backdrop-filter: blur(0);
   border-bottom: 1px solid var(--stroke);
+}
+.site-header[data-scrolled] {
+  background-color: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(12px);
 }
 .nav-links,
 .brand,
@@ -376,6 +393,9 @@ h3 {
   }
 }
 @media (max-width: 25rem) {
+  html {
+    scroll-padding-top: 7rem;
+  }
   .nav-links {
     flex-wrap: wrap;
     gap: 0.25rem;
