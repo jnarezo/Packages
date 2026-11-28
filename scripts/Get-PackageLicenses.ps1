@@ -26,7 +26,21 @@ $inventory = foreach ($entry in $assets.libraries.PSObject.Properties | Where-Ob
     $metadata = $xml.package.metadata
     $declared = [string] $metadata.license.InnerText
     $scope = 'Application dependency'
-    $license = if ($sdkNames -contains $name -and $version -eq '2.7.0' -and $declared -eq 'license.txt') {
+    $license = if ($name -eq 'Microsoft.WindowsAppSDK' -and $version -eq '1.6.250108002' -and $declared -eq 'license.txt') {
+        # SettingsControls requires this bundle in the restore graph. ExcludeAssets="all"
+        # leaves only NuGet placeholders for it.
+        foreach ($target in $assets.targets.PSObject.Properties) {
+            $package = $target.Value.PSObject.Properties[$entry.Name]
+            if (!$package) { continue }
+            $files = $package.Value.PSObject.Properties |
+                Where-Object { $_.Name -notin 'type', 'dependencies' } |
+                ForEach-Object { $_.Value.PSObject.Properties.Name } |
+                Where-Object { $_ -notmatch '(^|/)_\._$' }
+            if ($files) { throw "Unexpected assets from $($entry.Name) in $($target.Name): $($files -join ', ')." }
+        }
+        $scope = 'Restore only'
+        'Microsoft Windows App SDK terms'
+    } elseif ($sdkNames -contains $name -and $version -eq '2.7.0' -and $declared -eq 'license.txt') {
         'Microsoft Windows App SDK terms'
     } elseif ($name -eq 'Microsoft.Web.WebView2' -and $version -eq '1.0.3719.77' -and $declared -eq 'LICENSE.txt') {
         'BSD-3-Clause (NuGet license file)'
@@ -40,7 +54,7 @@ $inventory = foreach ($entry in $assets.libraries.PSObject.Properties | Where-Ob
         throw "Unreviewed license for $($entry.Name): '$declared'."
     }
 
-    if ($OutputDirectory -and $scope -ne 'Build only') {
+    if ($OutputDirectory -and $scope -eq 'Application dependency') {
         $destination = Join-Path $OutputDirectory "$name-$version"
         New-Item -ItemType Directory -Path $destination -Force | Out-Null
         if ($metadata.license.type -eq 'file') {
