@@ -141,7 +141,19 @@ nav a {
   font-size: 0.9375rem;
 }
 .nav-links > :first-child {
-  margin-inline-end: clamp(0.5rem, 2vw, 1.5rem);
+  --brand-gap: clamp(0.5rem, 2vw, 1.5rem);
+  position: relative;
+  margin-inline-end: var(--brand-gap);
+}
+.nav-links > :first-child::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(var(--brand-gap) / -2);
+  margin-block: auto;
+  inline-size: 1px;
+  block-size: 1rem;
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+  content: "";
 }
 .nav-feature {
   display: block;
