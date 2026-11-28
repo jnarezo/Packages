@@ -111,6 +111,9 @@ img {
   background-color: color-mix(in srgb, var(--surface) 88%, transparent);
   backdrop-filter: blur(12px);
 }
+.site-header .wrap {
+  width: min(100% - 2rem, 76rem);
+}
 .nav-links,
 .brand,
 .actions,
