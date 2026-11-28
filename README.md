@@ -4,7 +4,7 @@
 
 <h1 align="center">Packages</h1>
 
-<p align="center">A native Windows 11 app for WinGet, Scoop, and Chocolatey.</p>
+<p align="center">The missing Windows-native package manager for WinGet, Scoop, and Chocolatey.</p>
 
 <p align="center">
   <a href="https://github.com/jnarezo/WinPackages/releases">Downloads</a> |
