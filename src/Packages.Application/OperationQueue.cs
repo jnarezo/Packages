@@ -87,9 +87,11 @@ public sealed class OperationQueue
 
     public event Action<PackageOperation>? Changed;
 
-    public bool HasWork
+    public bool HasWork => ActiveCount > 0;
+
+    public int ActiveCount
     {
-        get { lock (gate) return active.Count > 0; }
+        get { lock (gate) return active.Count; }
     }
 
     public PackageOperation? Enqueue(PackageAction action, Package package)

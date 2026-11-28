@@ -52,6 +52,26 @@ public sealed class CatalogTests
         Assert.Equal("0.102.3101", package.Version);
     }
 
+    [Theory]
+    [InlineData(@"MSIX\Example", "", WinGetProvider.Unmanaged, false)]
+    [InlineData(@"ARP\Example", "", WinGetProvider.Unmanaged, false)]
+    [InlineData(@"ARP\Example", "winget", "WinGet", true)]
+    [InlineData("Vendor.Example", "", "WinGet", true)]
+    public void WinGetClassifiesUnmatchedInstalledPrograms(string id, string source, string provider, bool canManage)
+    {
+        var output = $"""
+            Name      Id                  Version    Source
+            ------------------------------------------------
+            {"Example",-10}{id,-20}{"1.0",-11}{source}
+            """;
+
+        var package = Assert.Single(WinGetProvider.ParseTable(output, Catalog.Installed));
+        Assert.Equal(provider, package.Provider);
+        Assert.Equal(canManage, package.CanManage);
+        Assert.Equal(source, package.Source);
+        Assert.Empty(package.AvailableVersion);
+    }
+
     [Fact]
     public void WinGetDisablesOperationsForTruncatedIds()
     {

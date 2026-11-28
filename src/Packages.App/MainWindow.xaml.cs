@@ -33,7 +33,8 @@ public sealed partial class MainWindow : Window
 
     private PackageRow[] packageRows = [];
     private Package[] allUpdates = [];
-    private readonly List<TaskRow> taskRows = [];
+    private readonly Dictionary<(string Provider, string Id, string Source, string Scope), TaskRow> latestTasks = [];
+    private readonly Dictionary<PackageOperation, TaskRow> operationRows = [];
 
     public MainWindow()
     {
@@ -135,6 +136,7 @@ public sealed partial class MainWindow : Window
             if (page == Catalog.Discover)
                 SearchBox.Focus(FocusState.Programmatic);
         }
+        UpdateUnmanagedFilter();
         switching = false;
         if (section.HasValue)
             _ = ReadCatalogAsync();
@@ -196,6 +198,8 @@ public sealed partial class MainWindow : Window
         if (query.Length > 160)
             query = query[..160];
         var filter = page == Catalog.Updates || ProviderFilter.SelectedIndex <= 0 ? null : ProviderSelection;
+        if (filter == WinGetProvider.Unmanaged)
+            filter = "WinGet";
         snapshots.Clear();
         loading = page != Catalog.Discover || query.Length != 0;
         RenderCatalog();
@@ -243,6 +247,10 @@ public sealed partial class MainWindow : Window
         };
         var catalogPackages = catalog.Providers.SelectMany(provider =>
                 snapshots.TryGetValue(provider.Id, out var snapshot) ? snapshot.Results : [])
+            .Select(package => page == Catalog.Installed ? WinGetProvider.ClassifyInstalledPackage(package) : package)
+            .Where(package => package.Provider == WinGetProvider.Unmanaged
+                ? UnmanagedToggle.IsOn && (ProviderFilter.SelectedIndex <= 0 || ProviderSelection == WinGetProvider.Unmanaged)
+                : ProviderSelection != WinGetProvider.Unmanaged)
             .DistinctBy(PackageIdentity);
         allUpdates = page == Catalog.Updates ? catalogPackages.Where(package => package.CanManage).ToArray() : [];
         var packages = catalogPackages
@@ -272,15 +280,16 @@ public sealed partial class MainWindow : Window
                 : !snapshot.Available ? $"{snapshot.Provider} is unavailable." : $"{snapshot.Provider}: showing saved results.");
         CatalogNotice.Message = string.Join("  ", messages);
         CatalogNotice.IsOpen = CatalogNotice.Message.Length != 0;
+        RefreshButton.IsEnabled = !loading;
         CatalogProgress.IsActive = loading;
         CatalogProgress.Visibility = Show(loading);
         var count = packageRows.Length;
+        RefreshButton.Visibility = Show(count > 0);
         var prompt = page == Catalog.Discover && string.IsNullOrWhiteSpace(SearchBox.Text);
         ResultCount.Text = count == 0 && loading ? "Searching package managers…" :
             count != 0 ? $"{count:N0} {(count == 1 ? "package" : "packages")}" : "";
         UpdateAllButton.Visibility = Show(page == Catalog.Updates);
-        UpdateAllButton.IsEnabled = !loading && allUpdates.Length != 0;
-        RefreshUpdateSelection();
+        RefreshPackageOperations();
         CatalogEmpty.Visibility = Show(!loading && count == 0);
         CatalogEmptyTitle.Text = prompt ? "Search your package managers" : page switch
         {
@@ -354,7 +363,13 @@ public sealed partial class MainWindow : Window
             details.Children.Add(new TextBlock { Text = $"{label}\n{value}", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
         }
         if (!row.CanManage)
-            details.Children.Add(new TextBlock { Text = "This result has an incomplete package identifier.", TextWrapping = TextWrapping.Wrap });
+            details.Children.Add(new TextBlock
+            {
+                Text = row.Package.Provider == WinGetProvider.Unmanaged
+                    ? "WinGet found no matching package in its sources."
+                    : "This result has an incomplete package identifier.",
+                TextWrapping = TextWrapping.Wrap
+            });
         else if (row.Package.Provider == "WinGet" && row.Action != PackageAction.Uninstall)
             details.Children.Add(new TextBlock
             {
@@ -368,6 +383,9 @@ public sealed partial class MainWindow : Window
 
     private static (string Provider, string Id, string Source, string Scope) PackageIdentity(Package package) =>
         (package.Provider, package.Id, package.Source, package.Scope);
+
+    private static (string Provider, string Id, string Source, string Scope) OperationIdentity(Package package) =>
+        (package.Provider, package.Id.ToUpperInvariant(), package.Source.ToUpperInvariant(), package.Scope);
 
     private void OnUpdateChecked(object sender, RoutedEventArgs args)
     {
@@ -401,7 +419,7 @@ public sealed partial class MainWindow : Window
     }
 
     private async void OnUpdateAll(object sender, RoutedEventArgs args) =>
-        await ConfirmUpdatesAsync(allUpdates, "Update all packages?");
+        await ConfirmUpdatesAsync(allUpdates.Where(CanQueueUpdate).ToArray(), "Update all packages?");
 
     private async void OnUpdateSelected(object sender, RoutedEventArgs args) =>
         await ConfirmUpdatesAsync(packageRows.Where(row => row.IsSelected).Select(row => row.Package).ToArray(), "Update selected packages?");
@@ -436,7 +454,8 @@ public sealed partial class MainWindow : Window
                     continue;
                 }
                 var task = new TaskRow(operation);
-                taskRows.Add(task);
+                latestTasks[OperationIdentity(package)] = task;
+                operationRows.Add(operation, task);
                 TaskList.Items.Insert(0, task);
                 first ??= task;
             }
@@ -445,15 +464,39 @@ public sealed partial class MainWindow : Window
                 issues.Add($"{package.Name} · {FirstLine(error.Message)}");
             }
         }
-        if (issues.Count != 0)
-            await DialogAsync("Package tasks", string.Join("\n", issues.Take(12)));
         if (first is not null)
         {
             TasksEmpty.Visibility = Visibility.Collapsed;
             TaskPanels.Visibility = Visibility.Visible;
-            Navigation.SelectedItem = TasksItem;
             TaskList.SelectedItem = first;
+            UpdateTasksBadge();
+            RefreshPackageOperations();
         }
+        if (issues.Count != 0)
+            await DialogAsync("Package tasks", string.Join("\n", issues.Take(12)));
+    }
+
+    private PackageOperation? GetPackageOperation(Package package, PackageAction action)
+    {
+        var operation = latestTasks.GetValueOrDefault(OperationIdentity(package))?.Operation;
+        if (operation is null)
+            return null;
+        if (operation.State is TaskState.Queued or TaskState.Running)
+            return operation;
+        return operation.Action == action &&
+            (action != PackageAction.Update || operation.Package.AvailableVersion == package.AvailableVersion)
+            ? operation : null;
+    }
+
+    private bool CanQueueUpdate(Package package) => GetPackageOperation(package, PackageAction.Update)?.State
+        is not (TaskState.Queued or TaskState.Running or TaskState.Succeeded);
+
+    private void RefreshPackageOperations()
+    {
+        foreach (var row in packageRows)
+            row.RefreshOperation(GetPackageOperation(row.Package, row.Action));
+        UpdateAllButton.IsEnabled = !loading && allUpdates.Any(CanQueueUpdate);
+        RefreshUpdateSelection();
     }
 
     private async Task<ContentDialogResult> DialogAsync(string title, object content, string? action = null)
@@ -487,15 +530,25 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void UpdateTasksBadge()
+    {
+        var count = queue.ActiveCount;
+        TasksBadge.Value = count;
+        TasksBadge.Visibility = Show(count > 0);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(TasksItem,
+            count == 0 ? "" : $"{count:N0} queued or running");
+    }
+
     private void OnOperationChanged(PackageOperation operation) => DispatcherQueue.TryEnqueue(() =>
     {
-        var row = taskRows.FirstOrDefault(row => row.Operation == operation);
-        row?.Refresh();
+        UpdateTasksBadge();
+        var row = operationRows.GetValueOrDefault(operation);
+        if (row?.Operation == operation)
+            row.Refresh();
+        if (section.HasValue)
+            RefreshPackageOperations();
         if (TasksPage.Visibility == Visibility.Visible)
             RefreshTaskDetails();
-
-        if (!queue.HasWork && section is Catalog.Installed or Catalog.Updates)
-            _ = ReadCatalogAsync(refresh: true);
     });
 
     private void OnTaskSelected(object sender, SelectionChangedEventArgs args) => RefreshTaskDetails();
@@ -567,7 +620,6 @@ public sealed partial class MainWindow : Window
         if (!queue.HasWork)
             return;
         args.Cancel = true;
-        Navigation.SelectedItem = TasksItem;
         await DialogAsync("Package tasks are active", "Wait for the running task to finish. You can cancel tasks that are still queued.");
     }
 

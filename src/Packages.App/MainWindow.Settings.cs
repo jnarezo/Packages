@@ -3,6 +3,8 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Packages.Core;
+using Packages.Providers.WinGet;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Windows.Storage;
 using Windows.System;
 
@@ -12,6 +14,8 @@ public sealed partial class MainWindow
 {
     private static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages");
     private static string ThemePath => Path.Combine(DataFolder, "theme.txt");
+    private static string UnmanagedPreferencePath => Path.Combine(DataFolder, "show-unmanaged.txt");
+    private readonly ComboBoxItem unmanagedFilter = new() { Content = WinGetProvider.Unmanaged };
     private CancellationTokenSource? sourceRead;
     private bool changingSource;
     private bool initializingTheme;
@@ -36,6 +40,16 @@ public sealed partial class MainWindow
         finally
         {
             initializingTheme = false;
+        }
+
+        try
+        {
+            UnmanagedToggle.IsOn = File.Exists(UnmanagedPreferencePath) &&
+                bool.TryParse(File.ReadAllText(UnmanagedPreferencePath), out var showUnmanaged) && showUnmanaged;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            UnmanagedToggle.IsOn = false;
         }
 
         ApplyTheme();
@@ -75,6 +89,38 @@ public sealed partial class MainWindow
         }
     }
 
+    private void UpdateUnmanagedFilter()
+    {
+        if (section == Catalog.Installed && UnmanagedToggle.IsOn)
+        {
+            if (!ProviderFilter.Items.Contains(unmanagedFilter))
+                ProviderFilter.Items.Add(unmanagedFilter);
+        }
+        else if (ProviderFilter.Items.Contains(unmanagedFilter))
+        {
+            if (ReferenceEquals(ProviderFilter.SelectedItem, unmanagedFilter))
+                ProviderFilter.SelectedIndex = 0;
+            ProviderFilter.Items.Remove(unmanagedFilter);
+        }
+    }
+
+    private async void OnUnmanagedToggled(object sender, RoutedEventArgs args)
+    {
+        if (!ready)
+            return;
+
+        UpdateUnmanagedFilter();
+        try
+        {
+            Directory.CreateDirectory(DataFolder);
+            File.WriteAllText(UnmanagedPreferencePath, UnmanagedToggle.IsOn.ToString());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            await DialogAsync("Show Unmanaged Programs", "The preference was applied for this session. " + error.Message);
+        }
+    }
+
     private async void OnOpenCacheFolder(object sender, RoutedEventArgs args)
     {
         try
@@ -106,7 +152,7 @@ public sealed partial class MainWindow
 
     private void OnOpenManager(object sender, RoutedEventArgs args)
     {
-        if (changingSource || sender is not Button { Tag: string id })
+        if (changingSource || sender is not ButtonBase { Tag: string id })
             return;
         SelectedSourceManager = catalog.Providers.OfType<IPackageSourceProvider>().FirstOrDefault(provider => provider.Id == id);
         if (SelectedSourceManager is null)
@@ -128,7 +174,7 @@ public sealed partial class MainWindow
     {
         var id = SelectedSourceManager?.Id;
         ShowSettingsOverview();
-        SettingsOverview.Children.OfType<Button>().FirstOrDefault(button => button.Tag as string == id)
+        SettingsOverview.Children.OfType<ButtonBase>().FirstOrDefault(button => button.Tag as string == id)
             ?.Focus(FocusState.Programmatic);
     }
 

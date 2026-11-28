@@ -87,17 +87,27 @@ public sealed partial class WinGetProvider(ProcessRunner runner) : IPackageSourc
             {
                 Catalog.Discover when cells.Length >= 5 || columns[^1].Value == "Source" => cells[^1],
                 Catalog.Updates when cells.Length >= 5 => cells[^1],
-                Catalog.Installed when cells.Length >= 5 => cells[^1],
+                Catalog.Installed when cells.Length >= 5 || columns[^1].Value == "Source" => cells[^1],
                 _ => ""
             };
-            var available = catalog != Catalog.Discover && cells.Length >= 4 ? cells[3] : "";
+            var available = catalog != Catalog.Discover && cells.Length >= 4 && (cells.Length >= 5 || columns[^1].Value != "Source") ? cells[3] : "";
             if (catalog == Catalog.Updates && available.Length == 0)
                 continue;
-            packages.Add(new("WinGet", cells[1], cells[0], cells[2], source, available,
-                CanManage: IsFullIdentifier(cells[1]) && (source.Length == 0 || IsFullIdentifier(source))));
+            var package = new Package("WinGet", cells[1], cells[0], cells[2], source, available,
+                CanManage: IsFullIdentifier(cells[1]) && (source.Length == 0 || IsFullIdentifier(source)));
+            packages.Add(catalog == Catalog.Installed ? ClassifyInstalledPackage(package) : package);
         }
         return packages;
     }
+
+    public const string Unmanaged = "Unmanaged";
+
+    public static Package ClassifyInstalledPackage(Package package) =>
+        package.Provider == "WinGet" && package.Source.Length == 0 &&
+        (package.Id.StartsWith(@"MSIX\", StringComparison.OrdinalIgnoreCase) ||
+         package.Id.StartsWith(@"ARP\", StringComparison.OrdinalIgnoreCase))
+            ? package with { Provider = Unmanaged, CanManage = false }
+            : package;
 
     private static bool IsFullIdentifier(string value) =>
         value.Length > 0 && value[0] != '-' && !value.Contains('…') &&
