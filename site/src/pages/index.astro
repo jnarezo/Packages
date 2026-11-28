@@ -1,4 +1,5 @@
 ﻿---
+import "@fontsource-variable/inter";
 import "../styles/site.css";
 
 const repository = "https://github.com/jnarezo/WinPackages";
@@ -40,7 +41,15 @@ const features = [
       name="description"
       content="Discover, install, update, and remove Windows apps with Packages, a native GUI for WinGet, Scoop, and Chocolatey."
     />
-    <meta name="theme-color" content="#11131c" />
+    <meta
+      name="theme-color"
+      content="#f2f2f2"
+      media="(prefers-color-scheme: light)"
+    /><meta
+      name="theme-color"
+      content="#212121"
+      media="(prefers-color-scheme: dark)"
+    />
     <link rel="icon" href="/images/icon.png" />
     <link rel="canonical" href={Astro.site} />
     <title>Packages — The Windows package manager GUI</title>
@@ -62,9 +71,8 @@ const features = [
 
     <main id="content">
       <section class="hero">
-        <div class="wrap hero-content">
-          <p class="eyebrow">Windows package manager</p>
-          <h1>Your Windows apps.<br /><span>All in one place.</span></h1>
+        <div class="wrap">
+          <h1>One place for your Windows packages</h1>
           <p class="lead">
             Find, install, and update software from WinGet, Scoop, and
             Chocolatey in one native Windows app.
@@ -91,73 +99,77 @@ const features = [
         aria-labelledby="features-title"
       >
         <h2 id="features-title">From discovery to updates</h2>
-        {
-          features.map((feature) => (
-            <article class="feature">
-              <div>
-                <h3>{feature.title}</h3>
-                <p>{feature.description}</p>
-              </div>
-              <img
-                src={`/images/${feature.image}.png`}
-                alt={feature.alt}
-                width="1106"
-                height="753"
-                loading="lazy"
-              />
-            </article>
-          ))
-        }
-      </section>
+        <div class="feature-grid">
+          {
+            features.map((feature) => (
+              <article class="feature">
+                <div>
+                  <h3>{feature.title}</h3>
+                  <p>{feature.description}</p>
+                </div>
+                <img
+                  src={`/images/${feature.image}.png`}
+                  alt={feature.alt}
+                  width="1106"
+                  height="753"
+                  loading="lazy"
+                />
+              </article>
+            ))
+          }
+        </div>
 
-      <section
-        class="wrap download"
-        id="download"
-        aria-labelledby="download-title"
-      >
-        <div class="download-panel">
-          <div>
-            <p class="eyebrow">Version {version}</p>
-            <h2 id="download-title">Download Packages</h2>
-            <p>
-              Choose a per-user installer or take the portable version with you.
+        <section
+          class="wrap download"
+          id="download"
+          aria-labelledby="download-title"
+        >
+          <div class="download-panel">
+            <div>
+              <p class="eyebrow">Version {version}</p>
+              <h2 id="download-title">Download Packages</h2>
+              <p>
+                Choose a per-user installer or take the portable version with
+                you.
+              </p>
+            </div>
+            <div class="download-grid">
+              {
+                (["x64", "arm64"] as const).map((architecture) => {
+                  const asset = `${repository}/releases/download/v${version}/Packages-${version}-win-${architecture}`;
+                  return (
+                    <div class="download-option">
+                      <h3>{architecture === "arm64" ? "ARM64" : "x64"}</h3>
+                      <div class="actions">
+                        <a class="button primary" href={`${asset}.msi`}>
+                          Installer
+                        </a>
+                        <a class="button" href={`${asset}-portable.zip`}>
+                          Portable ZIP
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })
+              }
+            </div>
+            <p class="requirements">
+              Requires the matching <a href={runtime}>Windows App Runtime 2.7</a
+              >
+              or a compatible newer 2.x release. Install your preferred package managers
+              separately. The MSI is unsigned. <a href={release}
+                >Release notes and checksums</a
+              >
             </p>
           </div>
-          <div class="download-grid">
-            {
-              (["x64", "arm64"] as const).map((architecture) => {
-                const asset = `${repository}/releases/download/v${version}/Packages-${version}-win-${architecture}`;
-                return (
-                  <div class="download-option">
-                    <h3>{architecture === "arm64" ? "ARM64" : "x64"}</h3>
-                    <div class="actions">
-                      <a class="button primary" href={`${asset}.msi`}>
-                        Installer
-                      </a>
-                      <a class="button" href={`${asset}-portable.zip`}>
-                        Portable ZIP
-                      </a>
-                    </div>
-                  </div>
-                );
-              })
-            }
-          </div>
-          <p class="requirements">
-            Requires the matching <a href={runtime}>Windows App Runtime 2.7</a>
-            or a compatible newer 2.x release. Install your preferred package managers
-            separately. The MSI is unsigned. <a href={release}
-              >Release notes and checksums</a
-            >
-          </p>
-        </div>
+        </section>
       </section>
-    </main>
 
-    <footer class="wrap footer">
-      <span>Packages · Open source under GPLv3</span>
-      <a href={repository}>Source on GitHub</a>
-      <a href={`${repository}/issues`}>Report an issue</a>
-    </footer>
+      <footer class="wrap footer">
+        <span>Packages · Open source under GPLv3</span>
+        <a href={repository}>Source on GitHub</a>
+        <a href={`${repository}/issues`}>Report an issue</a>
+      </footer>
+    </main>
   </body>
 </html>
