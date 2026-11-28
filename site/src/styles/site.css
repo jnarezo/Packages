@@ -17,6 +17,8 @@
   --accent-text: hsl(215 100% 29%);
   --on-accent: #fff;
   --card: rgb(255 255 255 / 70%);
+  --button-fill: #fff;
+  --button-fill-hover: #e9e9e9;
   --stroke: rgb(0 0 0 / 5.78%);
   --control-hover: rgb(0 0 0 / 3.73%);
   --card-shadow: 0 2px 4px rgb(0 0 0 / 4%);
@@ -40,6 +42,8 @@
     --accent-text: hsl(191 98% 80%);
     --on-accent: #000;
     --card: rgb(255 255 255 / 5.12%);
+    --button-fill: #2d2d2d;
+    --button-fill-hover: #383838;
     --stroke: rgb(255 255 255 / 8%);
     --control-hover: rgb(255 255 255 / 8.4%);
     --card-shadow: 0 2px 4px rgb(0 0 0 / 13%);
@@ -131,13 +135,13 @@ nav a {
   border: 1px solid var(--stroke);
   border-bottom-color: color-mix(in srgb, var(--text) 18%, transparent);
   border-radius: var(--control-radius);
-  background: var(--card);
+  background: var(--button-fill);
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
 }
 .button:hover {
-  background: var(--control-hover);
+  background: var(--button-fill-hover);
 }
 .button.ghost {
   inline-size: 2.75rem;
