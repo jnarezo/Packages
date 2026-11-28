@@ -191,7 +191,7 @@
                             TextChanged="OnSearchChanged" QuerySubmitted="OnSearchSubmitted" />
                         <ComboBox x:Name="ProviderFilter" Grid.Column="1" MinWidth="108" AutomationProperties.Name="Package manager"
                             SelectionChanged="OnProviderFilterChanged">
-                            <ComboBoxItem Content="All managers" />
+                            <ComboBoxItem x:Name="AllManagersFilter" Content="All managers" />
                             <ComboBoxItem Content="WinGet" />
                             <ComboBoxItem Content="Scoop" />
                             <ComboBoxItem Content="Chocolatey" />
@@ -282,16 +282,21 @@
                                         Padding="0" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
                                     <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"
                                         Orientation="Horizontal" Spacing="12">
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
-                                            Visibility="{x:Bind StatusVisibility, Mode=OneWay}">
-                                            <TextBlock Text="{x:Bind OperationStatus, Mode=OneWay}" Style="{StaticResource SecondaryText}"
-                                                VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-                                            <ProgressRing Width="14" Height="14" IsActive="{x:Bind IsRunning, Mode=OneWay}"
-                                                Visibility="{x:Bind ProgressVisibility, Mode=OneWay}" />
-                                        </StackPanel>
-                                        <Button Content="{x:Bind ActionLabel}" Tag="{x:Bind}" Visibility="{x:Bind ActionVisibility, Mode=OneWay}"
-                                            AutomationProperties.Name="{x:Bind AccessibleAction}" Click="OnPackageAction"
-                                            IsEnabled="{x:Bind CanManage, Mode=OneWay}" VerticalAlignment="Center" MinWidth="78" />
+                                        <TextBlock Text="Installed" Style="{StaticResource SecondaryText}" VerticalAlignment="Center"
+                                                   Visibility="{x:Bind InstalledVisibility, Mode=OneWay}" />
+                                        <TextBlock Text="Failed" Foreground="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center"
+                                                   Visibility="{x:Bind FailureVisibility, Mode=OneWay}" AutomationProperties.LiveSetting="Polite" />
+                                        <ProgressRing Width="14" Height="14" IsActive="{x:Bind IsRunning, Mode=OneWay}"
+                                                      Visibility="{x:Bind ProgressVisibility, Mode=OneWay}" />
+                                        <Button Content="Cancel" Tag="{x:Bind}" Visibility="{x:Bind CancelActionVisibility, Mode=OneWay}"
+                                                Click="OnPackageAction" IsEnabled="{x:Bind CanCancel, Mode=OneWay}"
+                                                VerticalAlignment="Center" MinWidth="78" />
+                                        <Button Content="{x:Bind ActionLabel}" Tag="{x:Bind}" Visibility="{x:Bind PrimaryActionVisibility, Mode=OneWay}"
+                                                Style="{ThemeResource AccentButtonStyle}" AutomationProperties.Name="{x:Bind AccessibleAction}"
+                                                Click="OnPackageAction" VerticalAlignment="Center" MinWidth="78" />
+                                        <Button Content="{x:Bind ActionLabel}" Tag="{x:Bind}" Visibility="{x:Bind RemoveActionVisibility, Mode=OneWay}"
+                                                AutomationProperties.Name="{x:Bind AccessibleAction}" Click="OnPackageAction"
+                                                VerticalAlignment="Center" MinWidth="78" />
                                     </StackPanel>
                                 </Grid>
                             </DataTemplate>

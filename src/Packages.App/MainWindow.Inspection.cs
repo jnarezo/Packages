@@ -11,6 +11,7 @@ public sealed partial class MainWindow
 {
     private CancellationTokenSource? detailsLifetime;
     private Action? detachDetails;
+    private PackageRow? detailsRow;
 
     private void ClosePackageDetails()
     {
@@ -19,6 +20,7 @@ public sealed partial class MainWindow
         detailsLifetime = null;
         detachDetails?.Invoke();
         detachDetails = null;
+        detailsRow = null;
         PackageDetailsPage.Content = null;
         PackageDetailsPage.Visibility = Visibility.Collapsed;
     }
@@ -33,6 +35,7 @@ public sealed partial class MainWindow
         var target = package.Provider == "Chocolatey" && row.Action != PackageAction.Install
             ? package with { Scope = "Installed" } : package;
         ClosePackageDetails();
+        detailsRow = row;
         var lifetime = detailsLifetime = new CancellationTokenSource();
         var pageToken = lifetime.Token;
         CancellationTokenSource? active = null;
@@ -52,14 +55,15 @@ public sealed partial class MainWindow
             PackageList.Focus(FocusState.Programmatic);
         };
 
-        var icon = new Image { Width = 64, Height = 64 };
+        var icon = new Image { Width = 84, Height = 84, Visibility = Visibility.Collapsed, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform };
         var fallback = new FontIcon { Glyph = "\uE7B8", FontSize = 34 };
-        var iconSlot = new Border
+        var placeholder = new Border
         {
             Width = 84, Height = 84, VerticalAlignment = VerticalAlignment.Center,
             Style = (Style)Root.Resources["Card"],
-            Child = new Grid { Children = { fallback, icon } }
+            Child = fallback
         };
+        var iconSlot = new Grid { Width = 84, Height = 84, Children = { placeholder, icon } };
         var title = InspectionText(row.Name);
         title.FontSize = 30;
         title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
@@ -75,7 +79,7 @@ public sealed partial class MainWindow
             Content = row.ActionLabel,
             Style = (Style)Root.Resources["DialogActionButton"],
             IsEnabled = row.CanManage,
-            Visibility = Show(package.CanManage),
+            Visibility = Show(package.CanManage && !row.IsInstalled),
             VerticalAlignment = VerticalAlignment.Top,
             MinWidth = 96
         };
@@ -169,6 +173,101 @@ public sealed partial class MainWindow
                 }
             }
 
+            var results = new StackPanel { Spacing = 12 };
+            panel.Children.Add(results);
+            bool showingCachedResults = false;
+
+            async Task RenderResultsAsync(PackageInspection data)
+            {
+                token.ThrowIfCancellationRequested();
+                results.Children.Clear();
+                if (tab == InspectionTab.Overview)
+                    RenderPackageOverview(results, row, package, data, publisher);
+
+                var canSelectVersion = tab == InspectionTab.Versions && row.Action == PackageAction.Install &&
+                    row.CanManage && package.Provider is "WinGet" or "Chocolatey";
+                var versions = data.Fields.Where(field => field.Label == "Available version").Select(field => field.Value)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                if (canSelectVersion && versions.Length > 0)
+                    results.Children.Add(InspectionChoice("Install version", package.RequestedVersion, versions,
+                        value => ChangeOptions(package with { RequestedVersion = value })));
+
+                foreach (var field in tab == InspectionTab.Overview ? Array.Empty<InspectionField>() : canSelectVersion ? data.Fields.Where(field => field.Label != "Available version") : data.Fields)
+                {
+                    if (tab == InspectionTab.Dependencies && package.Provider == "Scoop")
+                        AddInspectionSection(results, field);
+                    else
+                        SetProvenance(AddInspectionText(results, field.Label, field.Value), field);
+                }
+                foreach (var link in tab == InspectionTab.Overview ? Array.Empty<InspectionLink>() : data.Links)
+                    results.Children.Add(new HyperlinkButton { Content = InspectionLinkLabel(link.Label), NavigateUri = link.Address });
+                if (!string.IsNullOrWhiteSpace(data.Document))
+                {
+                    var document = InspectionText(data.Document);
+                    document.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas");
+                    results.Children.Add(CopyButton("Copy text", data.Document));
+                    results.Children.Add(document);
+                }
+                if (data.Directory is { } directory && tab == InspectionTab.Security)
+                    AddSignatureCheck(results, directory, pageToken);
+                if (data.Directory is { } directoryPath && tab == InspectionTab.Installation)
+                {
+                    AddInspectionText(results, "Installation directory", directoryPath);
+                    results.Children.Add(CopyButton("Copy directory", directoryPath));
+                    results.Children.Add(new HyperlinkButton { Content = "Open installation directory", NavigateUri = new Uri(directoryPath) });
+                    var bytes = await Task.Run(() => MeasureDirectory(directoryPath, token), token);
+                    token.ThrowIfCancellationRequested();
+                    var size = AddInspectionText(results, "Directory size", $"{bytes:N0} bytes");
+                    ToolTipService.SetToolTip(size, "Local filesystem · Reparse points excluded");
+                }
+                if (tab == InspectionTab.Overview)
+                    AddGitHubCheck(results, data.Links, pageToken);
+                if (tab == InspectionTab.Installation)
+                {
+                    var download = data.Fields.Where(field => field.Label.Equals("Installer Url", StringComparison.OrdinalIgnoreCase) ||
+                            field.Label.Equals("url", StringComparison.OrdinalIgnoreCase))
+                        .Select(field => PackageInspection.WebAddress(field.Value)).FirstOrDefault(uri => uri?.Scheme == "https");
+                    if (download is not null)
+                        AddInspectionAction(results, "Check installer download size", pageToken, async cancellation =>
+                        {
+                            using var request = new HttpRequestMessage(HttpMethod.Head, download);
+                            using var response = await IconClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation)
+                                .ConfigureAwait(false);
+                            response.EnsureSuccessStatusCode();
+                            return response.Content.Headers.ContentLength is { } length
+                                ? $"{length:N0} bytes · HTTP response" : "The server did not report a download size.";
+                        });
+                }
+                if (data.Icon is { Scheme: "https" } address && tab == InspectionTab.Overview)
+                {
+                    try
+                    {
+                        await ReadPackageIconAsync(package, address, async path =>
+                        {
+                            token.ThrowIfCancellationRequested();
+                            var bitmap = new BitmapImage { DecodePixelWidth = 88 };
+                            using var stream = File.OpenRead(path);
+                            using var bitmapStream = System.IO.WindowsRuntimeStreamExtensions.AsRandomAccessStream(stream);
+                            await bitmap.SetSourceAsync(bitmapStream);
+                            token.ThrowIfCancellationRequested();
+                            icon.Source = bitmap;
+                            placeholder.Visibility = Visibility.Collapsed;
+                            icon.Visibility = Visibility.Visible;
+                            if (ChocolateyCardLogoPath(package) is { } cardPath)
+                                await CacheChocolateyCardLogoAsync(path, cardPath, token);
+                        }, token);
+                    }
+                    catch (Exception error) when (IsPackageCacheError(error) ||
+                        error is HttpRequestException or System.Runtime.InteropServices.COMException or ArgumentException ||
+                        (error is OperationCanceledException && !token.IsCancellationRequested))
+                    {
+                        System.Diagnostics.Debug.WriteLine(error);
+                    }
+                }
+                if (data.Fields.Count == 0 && data.Links.Count == 0 && string.IsNullOrWhiteSpace(data.Document) && data.Directory is null)
+                    results.Children.Add(InspectionText("No metadata is available for this section."));
+            }
+
             var progress = new ProgressRing { IsActive = true, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Left };
             try
             {
@@ -181,94 +280,24 @@ public sealed partial class MainWindow
                 if (!loaded.TryGetValue(tab, out var data))
                 {
                     panel.Children.Add(progress);
-                    data = await Task.Run(() => inspector.InspectAsync(target, tab, token), token);
+                    data = await ReadPackageInspectionAsync(inspector, target, tab, row.Action == PackageAction.Install,
+                        async cached =>
+                        {
+                            showingCachedResults = true;
+                            await RenderResultsAsync(cached);
+                        }, token);
                     token.ThrowIfCancellationRequested();
                     loaded.Add(tab, data);
                 }
 
-                if (tab == InspectionTab.Overview)
-                    RenderPackageOverview(panel, row, package, data, publisher);
-
-                var canSelectVersion = tab == InspectionTab.Versions && row.Action == PackageAction.Install &&
-                    row.CanManage && package.Provider is "WinGet" or "Chocolatey";
-                var versions = data.Fields.Where(field => field.Label == "Available version").Select(field => field.Value)
-                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-                if (canSelectVersion && versions.Length > 0)
-                    panel.Children.Add(InspectionChoice("Install version", package.RequestedVersion, versions,
-                        value => ChangeOptions(package with { RequestedVersion = value })));
-
-                foreach (var field in tab == InspectionTab.Overview ? Array.Empty<InspectionField>() : canSelectVersion ? data.Fields.Where(field => field.Label != "Available version") : data.Fields)
-                {
-                    if (tab == InspectionTab.Dependencies && package.Provider == "Scoop")
-                        AddInspectionSection(panel, field);
-                    else
-                        SetProvenance(AddInspectionText(panel, field.Label, field.Value), field);
-                }
-                foreach (var link in tab == InspectionTab.Overview ? Array.Empty<InspectionLink>() : data.Links)
-                    panel.Children.Add(new HyperlinkButton { Content = InspectionLinkLabel(link.Label), NavigateUri = link.Address });
-                if (!string.IsNullOrWhiteSpace(data.Document))
-                {
-                    var document = InspectionText(data.Document);
-                    document.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas");
-                    panel.Children.Add(CopyButton("Copy text", data.Document));
-                    panel.Children.Add(document);
-                }
-                if (data.Directory is { } directory && tab == InspectionTab.Security)
-                    AddSignatureCheck(panel, directory, pageToken);
-                if (data.Directory is { } directoryPath && tab == InspectionTab.Installation)
-                {
-                    AddInspectionText(panel, "Installation directory", directoryPath);
-                    panel.Children.Add(CopyButton("Copy directory", directoryPath));
-                    panel.Children.Add(new HyperlinkButton { Content = "Open installation directory", NavigateUri = new Uri(directoryPath) });
-                    var bytes = await Task.Run(() => MeasureDirectory(directoryPath, token), token);
-                    token.ThrowIfCancellationRequested();
-                    var size = AddInspectionText(panel, "Directory size", $"{bytes:N0} bytes");
-                    ToolTipService.SetToolTip(size, "Local filesystem · Reparse points excluded");
-                }
-                if (tab == InspectionTab.Overview)
-                    AddGitHubCheck(panel, data.Links, pageToken);
-                if (tab == InspectionTab.Installation)
-                {
-                    var download = data.Fields.Where(field => field.Label.Equals("Installer Url", StringComparison.OrdinalIgnoreCase) ||
-                            field.Label.Equals("url", StringComparison.OrdinalIgnoreCase))
-                        .Select(field => PackageInspection.WebAddress(field.Value)).FirstOrDefault(uri => uri?.Scheme == "https");
-                    if (download is not null)
-                        AddInspectionAction(panel, "Check installer download size", pageToken, async cancellation =>
-                        {
-                            using var request = new HttpRequestMessage(HttpMethod.Head, download);
-                            using var response = await IconClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation)
-                                .ConfigureAwait(false);
-                            response.EnsureSuccessStatusCode();
-                            return response.Content.Headers.ContentLength is { } length
-                                ? $"{length:N0} bytes · HTTP response" : "The server did not report a download size.";
-                        });
-                }
-                if (data.Icon is { Scheme: "https" } address && tab == InspectionTab.Overview)
-                {
-                    var path = await ReadPackageIconAsync(address, token);
-                    token.ThrowIfCancellationRequested();
-                    if (path is not null)
-                    {
-                        var bitmap = new BitmapImage { DecodePixelWidth = 88 };
-                        bitmap.ImageOpened += (_, _) => fallback.Visibility = Visibility.Collapsed;
-                        using var stream = File.OpenRead(path);
-                        using var bitmapStream = System.IO.WindowsRuntimeStreamExtensions.AsRandomAccessStream(stream);
-                        await bitmap.SetSourceAsync(bitmapStream);
-                        token.ThrowIfCancellationRequested();
-                        icon.Source = bitmap;
-                        if (ChocolateyCardLogoPath(package) is { } cardPath)
-                            await CacheChocolateyCardLogoAsync(path, cardPath, pageToken);
-                    }
-                }
-                if (data.Fields.Count == 0 && data.Links.Count == 0 && string.IsNullOrWhiteSpace(data.Document) && data.Directory is null)
-                    panel.Children.Add(InspectionText("No metadata is available for this section."));
+                await RenderResultsAsync(data);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception error)
             {
                 if (!token.IsCancellationRequested)
                 {
-                    if (tab == InspectionTab.Overview && !loaded.ContainsKey(tab))
+                    if (tab == InspectionTab.Overview && !showingCachedResults && !loaded.ContainsKey(tab))
                         RenderPackageOverview(panel, row, package, PackageInspection.From(MetadataOrigin.PackageCatalog, []), publisher);
                     panel.Children.Add(InspectionText(FirstLine(error.Message)));
                 }
@@ -299,7 +328,10 @@ public sealed partial class MainWindow
         void OnRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
         {
             if (args.PropertyName == nameof(PackageRow.CanManage))
+            {
                 action.IsEnabled = row.CanManage;
+                action.Visibility = Show(package.CanManage && !row.IsInstalled);
+            }
         }
 
         row.PropertyChanged += OnRowChanged;
@@ -438,29 +470,37 @@ public sealed partial class MainWindow
         };
     }
 
-    private static async Task<string?> ReadPackageIconAsync(Uri uri, CancellationToken token)
+    private static async Task ReadPackageIconAsync(Package package, Uri uri, Func<string, Task> showIcon, CancellationToken token)
     {
-        var folder = Path.Combine(DataFolder, "icons");
-        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
-        var path = Path.Combine(folder, key + ".img");
-        if (File.Exists(path) && DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromDays(7))
-            return path;
-        using var response = await IconClient.GetAsync(uri, token).ConfigureAwait(false);
+        var key = CacheHash(uri.AbsoluteUri);
+        var path = Path.Combine(PackageCacheFolder(package), key + ".img");
+        var legacy = Path.Combine(DataFolder, "icons", key + ".img");
+        var cached = File.Exists(path) ? path : File.Exists(legacy) ? legacy : null;
+        if (cached is not null)
+        {
+            try
+            {
+                await showIcon(cached);
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(cached) < IconFreshness)
+                {
+                    if (cached != path)
+                        await CopyPackageIconAsync(cached, path, token);
+                    return;
+                }
+            }
+            catch (Exception error) when (IsPackageCacheError(error) ||
+                error is System.Runtime.InteropServices.COMException or ArgumentException)
+            {
+                System.Diagnostics.Debug.WriteLine(error);
+            }
+        }
+
+        using var response = await IconClient.GetAsync(uri, token);
         if (!response.IsSuccessStatusCode || response.RequestMessage?.RequestUri?.Scheme != "https" ||
             response.Content.Headers.ContentType?.MediaType is not ("image/png" or "image/jpeg" or "image/x-icon" or "image/vnd.microsoft.icon"))
-            return null;
-        var bytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
-        Directory.CreateDirectory(folder);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            await File.WriteAllBytesAsync(temporary, bytes, token).ConfigureAwait(false);
-            File.Move(temporary, path, overwrite: true);
-            return path;
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
+            return;
+        var bytes = await response.Content.ReadAsByteArrayAsync(token);
+        await WritePackageCacheFileAsync(path, bytes, token);
+        await showIcon(path);
     }
 }

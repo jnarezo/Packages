@@ -17,14 +17,19 @@ namespace Packages.App;
 
 public sealed partial class MainWindow : Window
 {
-    private static readonly TimeSpan DiscoverDebounce = TimeSpan.FromMilliseconds(350);
+    private static readonly TimeSpan DiscoverDebounce = TimeSpan.FromMilliseconds(300);
     private readonly CatalogService catalog;
+    private readonly SqlitePackageCache packageCache;
     private readonly OperationQueue queue;
     private readonly DispatcherQueueTimer taskTimer;
     private readonly Dictionary<string, CatalogSnapshot> snapshots = new(StringComparer.Ordinal);
     private CancellationTokenSource? read;
+    private long catalogRevision;
     private Catalog? section;
     private string discoverText = "";
+    private string discoverProvider = "WinGet";
+    private string? inventoryProvider;
+    private string? submittedDiscoverQuery;
     private bool loading;
     private bool switching;
     private bool ready;
@@ -40,8 +45,9 @@ public sealed partial class MainWindow : Window
     {
         var runner = new ProcessRunner();
         var cachePath = Path.Combine(DataFolder, "cache.db");
-        catalog = new([new WinGetProvider(runner), new ScoopProvider(runner), new ChocolateyProvider(runner)],
-            new SqlitePackageCache(cachePath));
+        packageCache = new SqlitePackageCache(cachePath);
+        catalog = new([new WinGetProvider(runner), new ScoopProvider(runner), new ChocolateyProvider(runner)], packageCache);
+        catalog.InstalledChanged += OnInstalledInventoryChanged;
         queue = new(runner, catalog);
         queue.Changed += OnOperationChanged;
 
@@ -64,6 +70,8 @@ public sealed partial class MainWindow : Window
         ready = true;
         Navigation.SelectedItem = HomeItem;
         _ = RefreshProvidersAsync();
+        _ = RemoveLegacyCatalogCacheAsync();
+        _ = catalog.ReadAsync(Catalog.Installed, "", null, false, _ => { }, CancellationToken.None);
     }
 
     private async Task RefreshProvidersAsync()
@@ -98,11 +106,18 @@ public sealed partial class MainWindow : Window
         var item = args.SelectedItem as NavigationViewItem;
 
         if (section == Catalog.Discover)
+        {
             discoverText = SearchBox.Text;
+            discoverProvider = ProviderSelection ?? "WinGet";
+        }
+        else if (section.HasValue)
+            inventoryProvider = ProviderSelection;
 
         read?.Cancel();
+        catalogRevision++;
         snapshots.Clear();
         packageRows = [];
+        PackageList.ItemsSource = null;
         PackageList.Items.Clear();
         switching = true;
         section = (item?.Tag as string) switch
@@ -138,6 +153,13 @@ public sealed partial class MainWindow : Window
                 SearchBox.Focus(FocusState.Programmatic);
         }
         UpdateUnmanagedFilter();
+        if (section == Catalog.Discover)
+            ProviderFilter.Items.Remove(AllManagersFilter);
+        else if (!ProviderFilter.Items.Contains(AllManagersFilter))
+            ProviderFilter.Items.Insert(0, AllManagersFilter);
+        var preferredProvider = section == Catalog.Discover ? discoverProvider : inventoryProvider;
+        ProviderFilter.SelectedItem = ProviderFilter.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(choice => (string?)choice.Content == preferredProvider) ?? ProviderFilter.Items[0];
         switching = false;
         if (section.HasValue)
             _ = ReadCatalogAsync();
@@ -149,9 +171,6 @@ public sealed partial class MainWindow : Window
     {
         if (sender is not Button { Tag: string query })
             return;
-        switching = true;
-        ProviderFilter.SelectedIndex = 0;
-        switching = false;
         discoverText = query;
         Navigation.SelectedItem = DiscoverItem;
     }
@@ -161,7 +180,10 @@ public sealed partial class MainWindow : Window
         if (switching || section is null || args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
             return;
         if (section == Catalog.Discover)
+        {
+            submittedDiscoverQuery = null;
             _ = ReadCatalogAsync(debounce: true);
+        }
         else
             RenderCatalog();
     }
@@ -169,7 +191,10 @@ public sealed partial class MainWindow : Window
     private void OnSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         if (section == Catalog.Discover)
+        {
+            submittedDiscoverQuery = sender.Text.Trim();
             _ = ReadCatalogAsync();
+        }
     }
 
     private void OnProviderFilterChanged(object sender, SelectionChangedEventArgs args)
@@ -182,7 +207,8 @@ public sealed partial class MainWindow : Window
             _ = ReadCatalogAsync();
     }
 
-    private string? ProviderSelection => (ProviderFilter.SelectedItem as ComboBoxItem)?.Content as string;
+    private string? ProviderSelection => ReferenceEquals(ProviderFilter.SelectedItem, AllManagersFilter)
+        ? null : (ProviderFilter.SelectedItem as ComboBoxItem)?.Content as string;
 
     private void OnRefresh(object sender, RoutedEventArgs args) => _ = ReadCatalogAsync(refresh: true);
 
@@ -194,15 +220,17 @@ public sealed partial class MainWindow : Window
         read?.Cancel();
         var request = new CancellationTokenSource();
         read = request;
+        var revision = ++catalogRevision;
         var cancellationToken = request.Token;
         var query = page == Catalog.Discover ? SearchBox.Text.Trim() : "";
         if (query.Length > 160)
             query = query[..160];
-        var filter = page == Catalog.Updates || ProviderFilter.SelectedIndex <= 0 ? null : ProviderSelection;
+        var filter = page == Catalog.Updates ? null : ProviderSelection;
         if (filter == WinGetProvider.Unmanaged)
             filter = "WinGet";
         snapshots.Clear();
-        loading = page != Catalog.Discover || query.Length != 0;
+        loading = page != Catalog.Discover || query.Length >= 2 ||
+            (query.Length == 1 && query == submittedDiscoverQuery);
         RenderCatalog();
         try
         {
@@ -211,14 +239,7 @@ public sealed partial class MainWindow : Window
             if (debounce)
                 await Task.Delay(DiscoverDebounce, cancellationToken);
 
-            await catalog.ReadAsync(page, query, filter, refresh,
-                snapshot => DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (closed || read != request || cancellationToken.IsCancellationRequested)
-                        return;
-                    snapshots[snapshot.Provider] = snapshot;
-                    RenderCatalog();
-                }), cancellationToken);
+            await catalog.ReadAsync(page, query, filter, refresh, Publish, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         finally
@@ -231,6 +252,22 @@ public sealed partial class MainWindow : Window
                     RenderCatalog();
             }
             request.Dispose();
+        }
+
+        void Publish(CatalogSnapshot snapshot)
+        {
+            if (DispatcherQueue.HasThreadAccess)
+                ApplySnapshot();
+            else
+                DispatcherQueue.TryEnqueue(ApplySnapshot);
+
+            void ApplySnapshot()
+            {
+                if (closed || catalogRevision != revision || cancellationToken.IsCancellationRequested)
+                    return;
+                snapshots[snapshot.Provider] = snapshot;
+                RenderCatalog();
+            }
         }
     }
 
@@ -250,15 +287,15 @@ public sealed partial class MainWindow : Window
                 snapshots.TryGetValue(provider.Id, out var snapshot) ? snapshot.Results : [])
             .Select(package => page == Catalog.Installed ? WinGetProvider.ClassifyInstalledPackage(package) : package)
             .Where(package => package.Provider == WinGetProvider.Unmanaged
-                ? UnmanagedToggle.IsOn && (ProviderFilter.SelectedIndex <= 0 || ProviderSelection == WinGetProvider.Unmanaged)
+                ? UnmanagedToggle.IsOn && (ProviderSelection is null or WinGetProvider.Unmanaged)
                 : ProviderSelection != WinGetProvider.Unmanaged)
             .DistinctBy(PackageIdentity);
         allUpdates = page == Catalog.Updates ? catalogPackages.Where(package => package.CanManage).ToArray() : [];
         var packages = catalogPackages
-            .Where(package => page != Catalog.Updates || ProviderFilter.SelectedIndex <= 0 || package.Provider == ProviderSelection)
+            .Where(package => page != Catalog.Updates || ProviderSelection is null || package.Provider == ProviderSelection)
             .Where(package => filter.Length == 0 || package.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
                 package.Id.Contains(filter, StringComparison.OrdinalIgnoreCase));
-        var shown = (CatalogSortOrder.SelectedIndex == 1
+        var shown = (page == Catalog.Discover ? packages : CatalogSortOrder.SelectedIndex == 1
             ? packages.OrderByDescending(package => package.Name, StringComparer.CurrentCultureIgnoreCase)
             : packages.OrderBy(package => package.Name, StringComparer.CurrentCultureIgnoreCase)).ToArray();
         if (!packageRows.Select(row => row.Package).SequenceEqual(shown))
@@ -266,9 +303,14 @@ public sealed partial class MainWindow : Window
             var selection = packageRows.Where(row => row.IsSelected).Select(row => PackageIdentity(row.Package)).ToHashSet();
             packageRows = shown.Select(package => new PackageRow(package, action)
                 { IsSelected = package.CanManage && selection.Contains(PackageIdentity(package)) }).ToArray();
-            PackageList.Items.Clear();
-            foreach (var row in packageRows)
-                PackageList.Items.Add(row);
+            if (page == Catalog.Discover)
+                PackageList.ItemsSource = new System.Collections.ArrayList(packageRows);
+            else
+            {
+                PackageList.Items.Clear();
+                foreach (var row in packageRows)
+                    PackageList.Items.Add(row);
+            }
         }
 
         var messages = snapshots.Values.Where(snapshot => snapshot.Error is not null || !snapshot.Available || snapshot.Cached)
@@ -281,21 +323,24 @@ public sealed partial class MainWindow : Window
         CatalogProgress.IsActive = loading;
         CatalogProgress.Visibility = Show(loading);
         var count = packageRows.Length;
-        RefreshButton.Visibility = Show(count > 0);
-        CatalogSort.Visibility = RefreshButton.Visibility;
+        RefreshButton.Visibility = Show(page != Catalog.Discover && (count > 0 || page == Catalog.Installed));
+        CatalogSort.Visibility = Show(page != Catalog.Discover && count > 0);
         var prompt = page == Catalog.Discover && string.IsNullOrWhiteSpace(SearchBox.Text);
         ResultCount.Text = count == 0 && loading ? "Searching package managers…" :
             count != 0 ? $"{count:N0} {(count == 1 ? "package" : "packages")}" : "";
         UpdateAllButton.Visibility = Show(page == Catalog.Updates);
         RefreshPackageOperations();
         CatalogEmpty.Visibility = Show(!loading && count == 0);
-        CatalogEmptyTitle.Text = prompt ? "Search your package managers" : page switch
+        var shortQuery = page == Catalog.Discover && SearchBox.Text.Trim().Length == 1 &&
+            SearchBox.Text.Trim() != submittedDiscoverQuery;
+        CatalogEmptyTitle.Text = prompt || shortQuery ? "Search your package managers" : page switch
         {
             Catalog.Updates when filter.Length == 0 && !CatalogNotice.IsOpen => "You’re up to date",
             Catalog.Installed when filter.Length == 0 => "No installed packages to show",
             _ => "No packages found"
         };
         CatalogEmptyText.Text = prompt ? "Try an app name such as PowerToys or an ID such as 7zip.7zip." :
+            shortQuery ? "Type another character or press Enter to search." :
             CatalogNotice.IsOpen ? "Check the package manager status above." : filter.Length != 0 || page == Catalog.Discover
                 ? "Try a different search or package manager." : "";
     }
@@ -315,7 +360,12 @@ public sealed partial class MainWindow : Window
     private async void OnPackageAction(object sender, RoutedEventArgs args)
     {
         if (sender is Button { Tag: PackageRow row })
-            await RunPackageActionAsync(row);
+        {
+            if (row.IsActive && row.Operation is { } operation)
+                queue.Cancel(operation);
+            else
+                await RunPackageActionAsync(row);
+        }
     }
 
     private async void OnPackageClicked(object sender, RoutedEventArgs args)
@@ -438,6 +488,8 @@ public sealed partial class MainWindow : Window
 
     private PackageOperation? GetPackageOperation(Package package, PackageAction action)
     {
+        if (queue.FindActive(package) is { } active)
+            return active;
         var operation = latestTasks.GetValueOrDefault(OperationIdentity(package))?.Operation;
         if (operation is null)
             return null;
@@ -454,10 +506,31 @@ public sealed partial class MainWindow : Window
     private void RefreshPackageOperations()
     {
         foreach (var row in packageRows)
-            row.RefreshOperation(GetPackageOperation(row.Package, row.Action));
+            RefreshPackageRow(row);
+        if (detailsRow is { } selected)
+            RefreshPackageRow(selected);
         UpdateAllButton.IsEnabled = !loading && allUpdates.Any(CanQueueUpdate);
         RefreshUpdateSelection();
     }
+
+    private void RefreshPackageRow(PackageRow row) =>
+        row.RefreshOperation(GetPackageOperation(row.Package, row.Action),
+            row.Action == PackageAction.Install && catalog.IsInstalled(row.Package));
+
+    private void OnInstalledInventoryChanged(CatalogSnapshot snapshot) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (closed)
+            return;
+        if (section == Catalog.Discover)
+            RefreshPackageOperations();
+        else if (section == Catalog.Installed &&
+            (ProviderSelection is null || ProviderSelection == snapshot.Provider ||
+                ProviderSelection == WinGetProvider.Unmanaged && snapshot.Provider == "WinGet"))
+        {
+            snapshots[snapshot.Provider] = snapshot;
+            RenderCatalog();
+        }
+    });
 
     private async Task<ContentDialogResult> DialogAsync(string title, object content, string? action = null)
     {
@@ -526,7 +599,7 @@ public sealed partial class MainWindow : Window
         TaskStatus.Text = row.Subtitle;
         TaskProgress.Visibility = Show(operation.State == TaskState.Running);
         TaskProgress.IsIndeterminate = operation.State == TaskState.Running;
-        CancelTaskButton.IsEnabled = operation.State == TaskState.Queued;
+        CancelTaskButton.IsEnabled = operation.CanCancel;
         OpenLogButton.IsEnabled = File.Exists(operation.LogPath);
         var log = operation.Log;
         var text = log.Length == 0 ? operation.State == TaskState.Cancelled ? "Cancelled before starting." : "Waiting for the queue." : log;
@@ -580,7 +653,7 @@ public sealed partial class MainWindow : Window
         if (!queue.HasWork)
             return;
         args.Cancel = true;
-        await DialogAsync("Package tasks are active", "Wait for the running task to finish. You can cancel tasks that are still queued.");
+        await DialogAsync("Package tasks are active", "Wait for the running task to finish or request cancellation in Tasks.");
     }
 
     private void OnClosed(object sender, WindowEventArgs args)
@@ -591,6 +664,7 @@ public sealed partial class MainWindow : Window
         read?.Cancel();
         taskTimer.Stop();
         queue.Changed -= OnOperationChanged;
+        catalog.InstalledChanged -= OnInstalledInventoryChanged;
     }
 
     private static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;

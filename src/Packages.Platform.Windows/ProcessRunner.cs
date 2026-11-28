@@ -60,9 +60,17 @@ public sealed class ProcessRunner
             start.Verb = "runas";
             start.WindowStyle = ProcessWindowStyle.Minimized;
             using var elevated = Process.Start(start) ?? throw new InvalidOperationException("The elevated command could not start.");
-            await elevated.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await elevated.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                if (await TryStopAsync(elevated, log).ConfigureAwait(false))
+                    throw;
+            }
             var details = logPath is null ? "" : File.Exists(logPath)
-                ? await File.ReadAllTextAsync(logPath, cancellationToken).ConfigureAwait(false)
+                ? await File.ReadAllTextAsync(logPath).ConfigureAwait(false)
                 : "The elevated command did not write an operation log.";
             log?.Invoke(details);
             return new(elevated.ExitCode, details, "");
@@ -84,13 +92,29 @@ public sealed class ProcessRunner
             await Task.WhenAll(output, errors, process.WaitForExitAsync(cancellationToken)).ConfigureAwait(false);
             return new(process.ExitCode, await output.ConfigureAwait(false), await errors.ConfigureAwait(false));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            try { process.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) { }
-            catch (Win32Exception) { }
-            throw;
+            if (await TryStopAsync(process, log).ConfigureAwait(false))
+                throw;
+            return new(process.ExitCode, "", "");
         }
+    }
+
+    private static async Task<bool> TryStopAsync(Process process, Action<string>? log)
+    {
+        bool stopped = false;
+        try
+        {
+            process.Kill(entireProcessTree: true);
+            stopped = true;
+        }
+        catch (InvalidOperationException) when (process.HasExited) { }
+        catch (Win32Exception)
+        {
+            log?.Invoke("Windows did not allow the process to be stopped. Waiting for it to finish.");
+        }
+        await process.WaitForExitAsync().ConfigureAwait(false);
+        return stopped;
     }
 
     private static async Task<string> ReadAsync(StreamReader reader, Action<string>? log, CancellationToken cancellationToken)

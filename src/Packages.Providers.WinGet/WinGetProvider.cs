@@ -20,7 +20,7 @@ public sealed partial class WinGetProvider(ProcessRunner runner) : IPackageSourc
         var file = Executable ?? throw new InvalidOperationException("WinGet is unavailable.");
         string[] args = catalog switch
         {
-            Catalog.Discover => ["search", "--query", query, "--count", "75", "--disable-interactivity"],
+            Catalog.Discover => ["search", "--query", query, "--disable-interactivity"],
             Catalog.Updates => ["list", "--upgrade-available", "--disable-interactivity"],
             _ => ["list", "--disable-interactivity"]
         };

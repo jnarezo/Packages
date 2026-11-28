@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -14,34 +12,30 @@ public sealed partial class MainWindow
         if (package.Provider != "Chocolatey")
             return null;
 
-        var identity = $"{package.Source.ToUpperInvariant()}\n{package.Id.ToUpperInvariant()}";
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
-        return Path.Combine(DataFolder, "icons", "chocolatey", key + ".img");
+        return Path.Combine(PackageCacheFolder(package), "logo.img");
     }
 
     private async void OnPackageCardLogoLoaded(object sender, RoutedEventArgs args)
     {
         if (sender is Image { Tag: PackageRow row } && row.CardLogo is null &&
-            ChocolateyCardLogoPath(row.Package) is { } path && File.Exists(path))
-            await LoadCachedCardLogoAsync(row, path);
+            ChocolateyCardLogoPath(row.Package) is { } path)
+        {
+            if (!File.Exists(path))
+            {
+                var key = CacheHash($"{row.Package.Source.ToUpperInvariant()}\n{row.Package.Id.ToUpperInvariant()}");
+                path = Path.Combine(DataFolder, "icons", "chocolatey", key + ".img");
+            }
+            if (File.Exists(path) && DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromDays(30))
+                await LoadCachedCardLogoAsync(row, path);
+        }
     }
 
     private async Task CacheChocolateyCardLogoAsync(string sourcePath, string cardPath, CancellationToken token)
     {
         try
         {
-            var bytes = await File.ReadAllBytesAsync(sourcePath, token);
-            Directory.CreateDirectory(Path.GetDirectoryName(cardPath)!);
-            var temporary = cardPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                await File.WriteAllBytesAsync(temporary, bytes, token);
-                File.Move(temporary, cardPath, overwrite: true);
-            }
-            finally
-            {
-                File.Delete(temporary);
-            }
+            if (!await CopyPackageIconAsync(sourcePath, cardPath, token))
+                return;
 
             foreach (var row in packageRows.Where(row => ChocolateyCardLogoPath(row.Package) == cardPath).ToArray())
                 await LoadCachedCardLogoAsync(row, cardPath);
@@ -51,6 +45,16 @@ public sealed partial class MainWindow
         {
             System.Diagnostics.Debug.WriteLine(error);
         }
+    }
+
+    private static async Task<bool> CopyPackageIconAsync(string sourcePath, string destination, CancellationToken token)
+    {
+        var saved = File.GetLastWriteTimeUtc(sourcePath);
+        if (File.Exists(destination) && File.GetLastWriteTimeUtc(destination) == saved)
+            return false;
+        await WritePackageCacheFileAsync(destination, await File.ReadAllBytesAsync(sourcePath, token), token);
+        File.SetLastWriteTimeUtc(destination, saved);
+        return true;
     }
 
     private static async Task LoadCachedCardLogoAsync(PackageRow row, string path)

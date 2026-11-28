@@ -109,19 +109,121 @@ public sealed class CatalogTests
         {
             var cache = new SqlitePackageCache(path);
             var package = new Package("Scoop", "git", "git", "2.0", "main");
+            cache.Write("Scoop", Catalog.Updates, "GIT", [package]);
+            cache.Write("WinGet", Catalog.Updates, "GIT", []);
+            Assert.Equal(package, Assert.Single(cache.Read("Scoop", Catalog.Updates, "GIT")!.Packages));
+            Assert.Null(cache.Read("Scoop", Catalog.Updates, "VLC"));
             cache.Write("Scoop", Catalog.Discover, "GIT", [package]);
-            cache.Write("WinGet", Catalog.Discover, "GIT", []);
-            Assert.Equal(package, Assert.Single(cache.Read("Scoop", Catalog.Discover, "GIT")!.Packages));
-            Assert.Null(cache.Read("Scoop", Catalog.Discover, "VLC"));
+            cache.Write("Scoop", Catalog.Installed, "", [package]);
+            Assert.Null(cache.Read("Scoop", Catalog.Discover, "GIT"));
+            Assert.Null(cache.Read("Scoop", Catalog.Installed, ""));
+
+            var details = PackageInspection.From(MetadataOrigin.PackageCatalog, [("Description", "Git")]);
+            cache.WriteDetails("git", details);
+            Assert.Equal(Assert.Single(details.Fields), Assert.Single(cache.ReadDetails("git")!.Value.Details.Fields));
 
             cache.Invalidate("Scoop");
-            Assert.Null(cache.Read("Scoop", Catalog.Discover, "GIT"));
-            Assert.Empty(cache.Read("WinGet", Catalog.Discover, "GIT")!.Packages);
+            Assert.Null(cache.Read("Scoop", Catalog.Updates, "GIT"));
+            Assert.Empty(cache.Read("WinGet", Catalog.Updates, "GIT")!.Packages);
         }
         finally
         {
             SqliteConnection.ClearAllPools();
             File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task CatalogCachesOnlyUpdatesOnDiskAndPublishesStaleResultsFirst()
+    {
+        var installedPackage = new Package("Test", "git", "Git", "2.0");
+        var provider = new TestProvider
+        {
+            Results = (section, _) => section == Catalog.Installed ? [installedPackage] : []
+        };
+        var persisted = new TestCache();
+        var service = new CatalogService([provider], persisted);
+        var snapshots = new List<CatalogSnapshot>();
+
+        Task ReadAsync(Catalog section, string query = "", bool refresh = false) =>
+            service.ReadAsync(section, query, null, refresh, snapshots.Add, CancellationToken.None);
+
+        await ReadAsync(Catalog.Installed);
+        Assert.True(service.IsInstalled(installedPackage));
+        snapshots.Clear();
+        await ReadAsync(Catalog.Installed);
+        Assert.Equal(installedPackage, Assert.Single(Assert.Single(snapshots).Results));
+        Assert.Equal(1, provider.Reads);
+        await ReadAsync(Catalog.Installed, refresh: true);
+        await ReadAsync(Catalog.Discover, "git");
+        await ReadAsync(Catalog.Discover, "GIT");
+        Assert.Equal(3, provider.Reads);
+        Assert.Equal(0, persisted.Reads);
+        Assert.Equal(0, persisted.Writes);
+
+        snapshots.Clear();
+        await ReadAsync(Catalog.Discover, "git", refresh: true);
+        Assert.Collection(snapshots, stale => Assert.True(stale.Cached), fresh => Assert.False(fresh.Cached));
+
+        snapshots.Clear();
+        persisted.Entry = new(DateTimeOffset.UtcNow.AddMinutes(-31), []);
+        await ReadAsync(Catalog.Updates);
+        Assert.Collection(snapshots, stale => Assert.True(stale.Cached), fresh => Assert.False(fresh.Cached));
+        Assert.Equal(1, persisted.Writes);
+
+        snapshots.Clear();
+        await ReadAsync(Catalog.Updates);
+        Assert.False(Assert.Single(snapshots).Cached);
+        Assert.Equal(5, provider.Reads);
+        Assert.Equal(1, persisted.Writes);
+    }
+
+    [Fact]
+    public async Task DiscoverReusesSummariesAndPreservesEachQueryOrder()
+    {
+        var first = new Package("Test", "first", "First", "1");
+        var second = new Package("Test", "second", "Second", "2");
+        var provider = new TestProvider
+        {
+            Results = (_, query) => query == "one" ? [first, second] : [second with { }, first with { }]
+        };
+        var service = new CatalogService([provider], new TestCache());
+        var snapshots = new List<CatalogSnapshot>();
+        await service.ReadAsync(Catalog.Discover, "one", null, false, snapshots.Add, CancellationToken.None);
+        await service.ReadAsync(Catalog.Discover, "two", null, false, snapshots.Add, CancellationToken.None);
+        Assert.Same(snapshots[0].Results[0], snapshots[1].Results[1]);
+        Assert.Same(snapshots[0].Results[1], snapshots[1].Results[0]);
+    }
+
+    [Fact]
+    public async Task QueueCanCancelRunningPackageCommand()
+    {
+        var provider = new TestProvider { CommandArguments = ["/d", "/c", "ping -n 30 127.0.0.1 >nul"] };
+        var queue = new OperationQueue(new ProcessRunner(), new CatalogService([provider], new TestCache()));
+        var running = new TaskCompletionSource<PackageOperation>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.Changed += operation =>
+        {
+            if (operation.State == TaskState.Running)
+                running.TrySetResult(operation);
+            if (operation.State == TaskState.Cancelled)
+                completed.TrySetResult();
+        };
+        var task = queue.Enqueue(PackageAction.Install, new Package(provider.Id, "sample", "sample", "1"));
+        Assert.NotNull(task);
+        try
+        {
+            await running.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Task.Delay(150);
+            queue.Cancel(task);
+            await completed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(task.CancellationRequested);
+            Assert.False(queue.HasWork);
+        }
+        finally
+        {
+            queue.Cancel(task);
+            File.Delete(task.LogPath);
         }
     }
 
@@ -156,19 +258,36 @@ public sealed class CatalogTests
 
     private sealed class TestProvider : IPackageProvider
     {
+        public int Reads { get; private set; }
+        public Func<Catalog, string, IReadOnlyList<Package>> Results { get; init; } = (_, _) => [];
+        public string[] CommandArguments { get; init; } = ["/d", "/c", "echo", "test operation output"];
         public string Id => "Test";
         public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
-        public Task<IReadOnlyList<Package>> ReadAsync(Catalog catalog, string query, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<Package>>([]);
+        public Task<IReadOnlyList<Package>> ReadAsync(Catalog catalog, string query, CancellationToken cancellationToken)
+        {
+            Reads++;
+            return Task.FromResult(Results(catalog, query));
+        }
 
         public Command CreateOperation(PackageAction action, Package package) =>
-            new(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "echo", "test operation output"]);
+            new(Path.Combine(Environment.SystemDirectory, "cmd.exe"), CommandArguments);
     }
 
     private sealed class TestCache : IPackageCache
     {
-        public CacheEntry? Read(string provider, Catalog catalog, string query) => null;
-        public void Write(string provider, Catalog catalog, string query, IReadOnlyList<Package> packages) { }
+        public CacheEntry? Entry { get; set; }
+        public int Reads { get; private set; }
+        public int Writes { get; private set; }
+        public CacheEntry? Read(string provider, Catalog catalog, string query)
+        {
+            Reads++;
+            return Entry;
+        }
+        public void Write(string provider, Catalog catalog, string query, IReadOnlyList<Package> packages)
+        {
+            Writes++;
+            Entry = new(DateTimeOffset.UtcNow, packages);
+        }
         public void Invalidate(string provider) { }
     }
 }

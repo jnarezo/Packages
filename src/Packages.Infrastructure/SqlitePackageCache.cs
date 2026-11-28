@@ -5,12 +5,16 @@ using Packages.Core;
 
 namespace Packages.Infrastructure;
 
-public sealed class SqlitePackageCache(string path) : IPackageCache
+public sealed partial class SqlitePackageCache(string path) : IPackageCache
 {
     static SqlitePackageCache() => SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_winsqlite3());
+    private readonly object schemaLock = new();
+    private bool initialized;
 
     public CacheEntry? Read(string provider, Catalog catalog, string query)
     {
+        if (catalog != Catalog.Updates)
+            return null;
         using var connection = Open();
         using var command = connection.CreateCommand();
         SetKey(command, provider, catalog, query);
@@ -27,6 +31,8 @@ public sealed class SqlitePackageCache(string path) : IPackageCache
 
     public void Write(string provider, Catalog catalog, string query, IReadOnlyList<Package> packages)
     {
+        if (catalog != Catalog.Updates)
+            return;
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
@@ -38,8 +44,6 @@ public sealed class SqlitePackageCache(string path) : IPackageCache
             INSERT INTO snapshots(provider, catalog, query, saved, payload)
             VALUES ($provider, $catalog, $query, $saved, $payload)
             ON CONFLICT(provider, catalog, query) DO UPDATE SET saved = $saved, payload = $payload;
-            DELETE FROM snapshots WHERE rowid IN
-                (SELECT rowid FROM snapshots WHERE catalog = 0 ORDER BY saved DESC, rowid DESC LIMIT -1 OFFSET 240);
             """;
         command.ExecuteNonQuery();
         transaction.Commit();
@@ -54,6 +58,12 @@ public sealed class SqlitePackageCache(string path) : IPackageCache
         command.ExecuteNonQuery();
     }
 
+    public void RemoveLegacySnapshots()
+    {
+        if (File.Exists(path))
+            Open().Dispose();
+    }
+
     private SqliteConnection Open()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -65,8 +75,12 @@ public sealed class SqlitePackageCache(string path) : IPackageCache
         try
         {
             connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
+            lock (schemaLock)
+            {
+                if (initialized)
+                    return connection;
+                using var command = connection.CreateCommand();
+                command.CommandText = """
                 CREATE TABLE IF NOT EXISTS snapshots (
                     provider TEXT NOT NULL,
                     catalog INTEGER NOT NULL,
@@ -76,7 +90,24 @@ public sealed class SqlitePackageCache(string path) : IPackageCache
                     PRIMARY KEY(provider, catalog, query)
                 )
                 """;
-            command.ExecuteNonQuery();
+                command.ExecuteNonQuery();
+                command.CommandText = """
+                    CREATE TABLE IF NOT EXISTS package_details (
+                        key TEXT PRIMARY KEY,
+                        saved INTEGER NOT NULL,
+                        accessed INTEGER NOT NULL,
+                        payload TEXT NOT NULL
+                    )
+                    """;
+                command.ExecuteNonQuery();
+                command.CommandText = "DELETE FROM snapshots WHERE catalog IN (0, 1)";
+                if (command.ExecuteNonQuery() > 0)
+                {
+                    command.CommandText = "VACUUM";
+                    command.ExecuteNonQuery();
+                }
+                initialized = true;
+            }
             return connection;
         }
         catch
@@ -95,4 +126,5 @@ public sealed class SqlitePackageCache(string path) : IPackageCache
 }
 
 [JsonSerializable(typeof(Package[]))]
+[JsonSerializable(typeof(PackageInspection))]
 internal sealed partial class CacheJson : JsonSerializerContext;

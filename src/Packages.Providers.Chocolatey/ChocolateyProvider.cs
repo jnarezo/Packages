@@ -31,7 +31,7 @@ public sealed partial class ChocolateyProvider(ProcessRunner runner) : IPackageS
             // The CLI treats a leading dash as an option even when it is a single argument.
             if (query.StartsWith('-'))
                 return [];
-            args = ["search", query, "--limit-output", "--page-size=75", "--no-progress"];
+            args = ["search", query, "--limit-output", "--no-progress"];
         }
         else if (catalog == Catalog.Updates)
             args = ["outdated", "--limit-output", "--ignore-pinned", "--no-progress"];

@@ -19,51 +19,51 @@ public sealed partial class PackageRow : ObservableObject
     public string Name => Package.Name;
     public string ActionLabel => Action == PackageAction.Uninstall ? "Remove" : Action.ToString();
     public string AccessibleAction => $"{ActionLabel} {Name}";
-    private PackageOperation? operation;
     private TaskState? operationState;
+    private bool cancellationRequested;
 
-    public bool CanManage => Package.CanManage && operationState is not (TaskState.Queued or TaskState.Running or TaskState.Succeeded);
+    public PackageOperation? Operation { get; private set; }
+    public bool IsInstalled { get; private set; }
     public bool IsRunning => operationState == TaskState.Running;
-    public Visibility ActionVisibility => operationState is null or TaskState.Failed ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility StatusVisibility => operationState is null ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility ProgressVisibility => IsRunning ? Visibility.Visible : Visibility.Collapsed;
+    public bool IsActive => operationState is TaskState.Queued or TaskState.Running;
+    public bool CanCancel => IsActive && !cancellationRequested;
+    public bool CanManage => Package.CanManage && !IsInstalled && !IsActive &&
+        (Action == PackageAction.Install || operationState != TaskState.Succeeded);
+    public Visibility PrimaryActionVisibility => Show(CanManage && Action != PackageAction.Uninstall);
+    public Visibility RemoveActionVisibility => Show(CanManage && Action == PackageAction.Uninstall);
+    public Visibility CancelActionVisibility => Show(IsActive);
+    public Visibility InstalledVisibility => Show(IsInstalled && !IsActive);
+    public Visibility FailureVisibility => Show(operationState == TaskState.Failed && !IsInstalled);
+    public Visibility ProgressVisibility => Show(IsRunning);
 
-    public string OperationStatus => (operation?.Action, operationState) switch
+    internal void RefreshOperation(PackageOperation? current, bool installed)
     {
-        (PackageAction.Install, TaskState.Queued) => "Install queued",
-        (PackageAction.Uninstall, TaskState.Queued) => "Removal queued",
-        (PackageAction.Update, TaskState.Queued) => "Update queued",
-        (PackageAction.Install, TaskState.Running) => "Installing",
-        (PackageAction.Uninstall, TaskState.Running) => "Removing",
-        (PackageAction.Update, TaskState.Running) => "Updating",
-        (PackageAction.Install, TaskState.Succeeded) => "Installed",
-        (PackageAction.Uninstall, TaskState.Succeeded) => "Removed",
-        (PackageAction.Update, TaskState.Succeeded) => "Updated",
-        (_, TaskState.Failed) => "Failed",
-        _ => ""
-    };
-
-    internal void RefreshOperation(PackageOperation? current)
-    {
-        var state = current?.State;
-        if (state == TaskState.Cancelled)
-            state = null;
-        if (operation == current && operationState == state)
+        var state = current?.State == TaskState.Cancelled ? null : current?.State;
+        var cancelling = current?.CancellationRequested ?? false;
+        if (Operation == current && operationState == state && IsInstalled == installed && cancellationRequested == cancelling)
             return;
 
-        operation = current;
+        Operation = current;
         operationState = state;
+        IsInstalled = installed;
+        cancellationRequested = cancelling;
         if (!CanManage)
             IsSelected = false;
         OnPropertyChanged(nameof(CanManage));
         OnPropertyChanged(nameof(IsRunning));
-        OnPropertyChanged(nameof(ActionVisibility));
-        OnPropertyChanged(nameof(StatusVisibility));
+        OnPropertyChanged(nameof(CanCancel));
+        OnPropertyChanged(nameof(PrimaryActionVisibility));
+        OnPropertyChanged(nameof(RemoveActionVisibility));
+        OnPropertyChanged(nameof(CancelActionVisibility));
+        OnPropertyChanged(nameof(InstalledVisibility));
+        OnPropertyChanged(nameof(FailureVisibility));
         OnPropertyChanged(nameof(ProgressVisibility));
-        OnPropertyChanged(nameof(OperationStatus));
         OnPropertyChanged(nameof(CardPadding));
     }
-    public Thickness CardPadding => new(Action == PackageAction.Update ? 42 : 12, 0, operationState is null ? 104 : 144, 0);
+
+    private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+    public Thickness CardPadding => new(Action == PackageAction.Update ? 42 : 12, 0,
+        IsRunning || FailureVisibility == Visibility.Visible ? 144 : 104, 0);
     public Visibility SelectionVisibility => Action == PackageAction.Update ? Visibility.Visible : Visibility.Collapsed;
     public string AccessibleSelection => $"Select {Name}";
 

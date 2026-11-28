@@ -332,6 +332,7 @@ public sealed partial class MainWindow
         finally
         {
             await catalog.InvalidateAsync(provider.Id);
+            _ = catalog.ReadAsync(Catalog.Installed, "", provider.Id, true, _ => { }, CancellationToken.None);
             changingSource = false;
             UpdateSourceButtons();
         }

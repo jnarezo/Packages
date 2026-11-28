@@ -27,7 +27,10 @@ public sealed class PackageOperation
     public string LogPath { get; }
     public DateTimeOffset CreatedAt { get; } = DateTimeOffset.Now;
     public TaskState State { get; internal set; }
+    public bool CancellationRequested { get; internal set; }
+    public bool CanCancel => (State is TaskState.Queued or TaskState.Running) && !CancellationRequested;
     internal IPackageProvider Provider { get; }
+    internal CancellationTokenSource? Cancellation { get; set; }
 
     public string Log
     {
@@ -94,6 +97,12 @@ public sealed class OperationQueue
         get { lock (gate) return active.Count; }
     }
 
+    public PackageOperation? FindActive(Package package)
+    {
+        lock (gate)
+            return active.FirstOrDefault(item => SameTarget(item.Package, package));
+    }
+
     public PackageOperation? Enqueue(PackageAction action, Package package)
     {
         var provider = catalog.Providers.Single(provider => provider.Id == package.Provider);
@@ -111,17 +120,25 @@ public sealed class OperationQueue
     private static bool SameTarget(Package first, Package second) =>
         first.Provider == second.Provider &&
         string.Equals(first.Id, second.Id, StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(first.Source, second.Source, StringComparison.OrdinalIgnoreCase) &&
-        first.Scope == second.Scope;
+        (first.Source.Length == 0 || second.Source.Length == 0 ||
+            first.Source.Equals(second.Source, StringComparison.OrdinalIgnoreCase)) &&
+        (first.Scope.Length == 0 || second.Scope.Length == 0 ||
+            first.Scope.Equals(second.Scope, StringComparison.OrdinalIgnoreCase));
 
     public void Cancel(PackageOperation operation)
     {
         lock (gate)
         {
-            if (operation.State != TaskState.Queued)
+            if (!operation.CanCancel)
                 return;
-            operation.State = TaskState.Cancelled;
-            active.Remove(operation);
+            operation.CancellationRequested = true;
+            if (operation.State == TaskState.Queued)
+            {
+                operation.State = TaskState.Cancelled;
+                active.Remove(operation);
+            }
+            else
+                operation.Cancellation!.Cancel();
         }
         Changed?.Invoke(operation);
     }
@@ -134,6 +151,7 @@ public sealed class OperationQueue
             {
                 if (operation.State == TaskState.Cancelled)
                     continue;
+                operation.Cancellation = new();
                 operation.State = TaskState.Running;
             }
             operation.Append(operation.Command.Display);
@@ -141,9 +159,14 @@ public sealed class OperationQueue
             var state = TaskState.Failed;
             try
             {
-                var result = await runner.RunAsync(operation.Command, operation.Append, CancellationToken.None).ConfigureAwait(false);
+                var result = await runner.RunAsync(operation.Command, operation.Append, operation.Cancellation.Token).ConfigureAwait(false);
                 operation.Append($"Exit code {result.ExitCode} (0x{result.ExitCode:X8})");
                 state = operation.Provider.IsSuccessfulOperation(result.ExitCode) ? TaskState.Succeeded : TaskState.Failed;
+            }
+            catch (OperationCanceledException) when (operation.CancellationRequested)
+            {
+                operation.Append("Cancellation requested. The package command was stopped.");
+                state = TaskState.Cancelled;
             }
             catch (Win32Exception error) when (error.NativeErrorCode == 1223)
             {
@@ -160,9 +183,13 @@ public sealed class OperationQueue
                 await catalog.InvalidateAsync(operation.Package.Provider).ConfigureAwait(false);
                 lock (gate)
                 {
+                    operation.Cancellation.Dispose();
+                    operation.Cancellation = null;
                     operation.State = state;
                     active.Remove(operation);
                 }
+                _ = catalog.ReconcileInstalledAsync(operation.Provider, operation.Action,
+                    operation.Package, state == TaskState.Succeeded);
                 Changed?.Invoke(operation);
             }
         }
