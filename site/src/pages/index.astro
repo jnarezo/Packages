@@ -1,0 +1,163 @@
+﻿---
+import "../styles/site.css";
+
+const repository = "https://github.com/jnarezo/WinPackages";
+const version = "1.1.0";
+const release = `${repository}/releases/tag/v${version}`;
+const runtime =
+  "https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads";
+const features = [
+  {
+    title: "Find what you need",
+    description:
+      "Search by app name or package ID across WinGet, Scoop, and Chocolatey. Filter by manager and see package details before you install.",
+    image: "discover",
+    alt: "Discover shows results for 7z and offers an Install button for each package",
+  },
+  {
+    title: "See what’s installed",
+    description:
+      "See which packages are installed across your managers and remove software from the same view.",
+    image: "installed",
+    alt: "Installed lists packages, their versions and managers, and a Remove action",
+  },
+  {
+    title: "Update on your terms",
+    description:
+      "Update one package, select several, or choose Update All. Follow progress in Tasks, where you can cancel queued operations, copy commands, and open logs.",
+    image: "updates",
+    alt: "Updates lists available versions and offers individual and bulk update actions",
+  },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Discover, install, update, and remove Windows apps with Packages, a native GUI for WinGet, Scoop, and Chocolatey."
+    />
+    <meta name="theme-color" content="#11131c" />
+    <link rel="icon" href="/images/icon.png" />
+    <link rel="canonical" href={Astro.site} />
+    <title>Packages — The Windows package manager GUI</title>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <nav class="wrap" aria-label="Main navigation">
+        <a class="brand" href="#" aria-label="Packages home">
+          <img src="/images/icon.png" alt="" width="32" height="32" /> Packages
+        </a>
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href={repository}>GitHub</a>
+          <a class="button compact" href="#download">Download</a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="content">
+      <section class="hero">
+        <div class="wrap hero-content">
+          <p class="eyebrow">Windows package manager</p>
+          <h1>Your Windows apps.<br /><span>All in one place.</span></h1>
+          <p class="lead">
+            Find, install, and update software from WinGet, Scoop, and
+            Chocolatey in one native Windows app.
+          </p>
+          <div class="actions">
+            <a class="button primary" href="#download">Download for Windows</a>
+            <a class="button" href={release}>What’s new in v{version}</a>
+          </div>
+          <figure class="hero-shot">
+            <img
+              src="/images/listing.png"
+              alt="Packages catalog with app icons, package names, and manager details"
+              width="1106"
+              height="753"
+              fetchpriority="high"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section
+        class="wrap features"
+        id="features"
+        aria-labelledby="features-title"
+      >
+        <h2 id="features-title">From discovery to updates</h2>
+        {
+          features.map((feature) => (
+            <article class="feature">
+              <div>
+                <h3>{feature.title}</h3>
+                <p>{feature.description}</p>
+              </div>
+              <img
+                src={`/images/${feature.image}.png`}
+                alt={feature.alt}
+                width="1106"
+                height="753"
+                loading="lazy"
+              />
+            </article>
+          ))
+        }
+      </section>
+
+      <section
+        class="wrap download"
+        id="download"
+        aria-labelledby="download-title"
+      >
+        <div class="download-panel">
+          <div>
+            <p class="eyebrow">Version {version}</p>
+            <h2 id="download-title">Download Packages</h2>
+            <p>
+              Choose a per-user installer or take the portable version with you.
+            </p>
+          </div>
+          <div class="download-grid">
+            {
+              (["x64", "arm64"] as const).map((architecture) => {
+                const asset = `${repository}/releases/download/v${version}/Packages-${version}-win-${architecture}`;
+                return (
+                  <div class="download-option">
+                    <h3>{architecture === "arm64" ? "ARM64" : "x64"}</h3>
+                    <div class="actions">
+                      <a class="button primary" href={`${asset}.msi`}>
+                        Installer
+                      </a>
+                      <a class="button" href={`${asset}-portable.zip`}>
+                        Portable ZIP
+                      </a>
+                    </div>
+                  </div>
+                );
+              })
+            }
+          </div>
+          <p class="requirements">
+            Requires the matching <a href={runtime}>Windows App Runtime 2.7</a>
+            or a compatible newer 2.x release. Install your preferred package managers
+            separately. The MSI is unsigned. <a href={release}
+              >Release notes and checksums</a
+            >
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap footer">
+      <span>Packages · Open source under GPLv3</span>
+      <a href={repository}>Source on GitHub</a>
+      <a href={`${repository}/issues`}>Report an issue</a>
+    </footer>
+  </body>
+</html>

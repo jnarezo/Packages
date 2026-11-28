@@ -1,0 +1,25 @@
+{
+  "name": "packages-web-workspace",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @packages/site dev",
+    "build": "pnpm --filter @packages/site build",
+    "start": "pnpm --filter @packages/site preview",
+    "check": "pnpm --filter @packages/site check",
+    "lint": "eslint site",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-astro": "^3.2.3",
+    "prettier": "^3.6.0",
+    "prettier-plugin-astro": "^0.14.1",
+    "typescript-eslint": "^8.74.0"
+  }
+}
