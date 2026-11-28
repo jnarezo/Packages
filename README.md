@@ -27,15 +27,20 @@
 
 ## Overview
 
-Packages brings the package managers already used on Windows into a single desktop workflow. Instead of switching between separate command-line tools to find software, check what is installed, and apply updates, you can use one interface to search catalogs, review package details, queue changes, and inspect their results. The app presents WinGet, Scoop, and Chocolatey together while retaining each manager's own package identity and source information, so the same program can appear as separate entries when multiple managers provide it.
+Packages brings WinGet, Scoop, and Chocolatey into one place to search, install, update, and remove software. Search by name or package ID, filter by manager, view package details, and browse installed apps—including optional unmanaged programs. Updates can be applied one at a time, to selected results, or across all available managers.
 
-Packages is deliberately focused on Windows: one native place for these three major package managers, with a straightforward path from search through install, updates, and removal. That focus keeps the everyday workflow simple while retaining the manager, source, and version details needed to understand each package action.
+The app is organized around these areas:
 
-The five main areas follow that workflow. **Home** reports which managers are available and offers common search shortcuts. **Discover** searches by package name or ID, filters by manager, and lets you queue an install from a result. **Installed** lists packages reported by each provider and asks you to confirm before queuing removals. **Updates** supports individual updates, selection of the displayed results, and an **Update All** action. **Tasks** shows queued, running, completed, failed, and cancelled work with command details and logs. Settings adds theme selection, manager detection, cache access, and manager-specific source controls.
+| Area | What it does |
+| --- | --- |
+| Home | Shows manager availability and common search shortcuts. |
+| Discover | Searches by name or package ID, filters by manager, shows package details, and queues installs. |
+| Installed | Lists installed packages, optionally shows unmanaged programs, and queues confirmed removals. |
+| Updates | Lists available updates and lets you update one package, selected results, or all available updates. |
+| Tasks | Tracks package operations, with status, cancellation, command copying, and logs. |
+| Settings | Changes the theme, redetects managers, manages sources and Scoop buckets, and opens the cache folder. |
 
-The app is organized as eight production projects: a WinUI presentation layer, an application layer for catalog and operation workflows, shared Core contracts, Windows process execution, SQLite infrastructure, and three provider adapters. Catalog reads fan out across the selected managers, while package changes go through a single-reader queue so commands run serially. Provider adapters translate the common package actions into each manager's own commands and behavior; this keeps manager-specific details out of the UI while allowing each provider to handle its own package formats and source configuration.
-
-Cache behavior and manager capabilities follow those underlying tools. Search results use a short-lived in-memory cache, update snapshots are stored in `%LOCALAPPDATA%\Packages\cache.db`, and operation logs remain in `%LOCALAPPDATA%\Packages\Logs`; the **Refresh** button bypasses cached results. Scoop searches local buckets and checks updates against their manifests, so run `scoop update` to refresh bucket data. WinGet uses the sources configured in App Installer; if a source needs initial setup or agreement acceptance, review it in a terminal. Settings can update WinGet sources and enable or disable Chocolatey sources; source changes apply to the underlying manager and invalidate its Packages cache. Chocolatey uses its standard machine-wide installation and requests elevation for package operations. Windows may also request elevation when changing WinGet or Chocolatey configuration. The application runs as a standard user, follows the system light or dark theme by default, and can be installed or run portably; the package managers and Windows App Runtime are installed separately.
+Results stay associated with their manager and source, and **Refresh** requests fresh catalog data.
 
 ## Install and run
 
