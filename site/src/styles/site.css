@@ -85,7 +85,6 @@ img {
 .site-header {
   border-bottom: 1px solid var(--stroke);
 }
-.site-header nav,
 .nav-links,
 .brand,
 .actions,
@@ -94,14 +93,10 @@ img {
   align-items: center;
   gap: 0.75rem;
 }
-.site-header nav {
-  justify-content: space-between;
-  min-height: 4rem;
-}
 .brand {
   gap: 0.55rem;
   font-family: var(--font-display);
-  font-weight: 650;
+  font-weight: 600;
   font-size: 1.25rem;
 }
 nav a {
@@ -109,15 +104,23 @@ nav a {
   text-decoration: none;
 }
 .nav-links {
-  gap: 0.35rem;
+  min-height: 4rem;
+  margin: 0;
+  padding: 0;
+  gap: 0.65rem;
+  list-style: none;
   font-size: 0.9375rem;
 }
-.nav-links > a:not(.button) {
+.nav-feature {
+  display: block;
   padding: 0.45rem 0.65rem;
   border-radius: var(--control-radius);
 }
-.nav-links > a:not(.button):hover {
+.nav-feature:hover {
   background: var(--control-hover);
+}
+.nav-github {
+  margin-inline-start: auto;
 }
 .button {
   display: inline-flex;
@@ -134,6 +137,15 @@ nav a {
   text-decoration: none;
 }
 .button:hover {
+  background: var(--control-hover);
+}
+.button.ghost {
+  inline-size: 2.75rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.button.ghost:hover {
   background: var(--control-hover);
 }
 .button.primary {
@@ -204,7 +216,7 @@ h3 {
   text-wrap: balance;
 }
 h1 {
-  max-width: 17ch;
+  max-width: 22ch;
   margin-inline: auto;
   font-size: clamp(2.9rem, 7vw, 6.5rem);
   line-height: 1.06;
@@ -345,8 +357,19 @@ h3 {
   }
 }
 @media (max-width: 25rem) {
-  .site-header nav {
+  .nav-links {
     flex-wrap: wrap;
+    gap: 0.25rem;
     padding-block: 0.6rem;
+  }
+  .brand {
+    font-size: 1.125rem;
+  }
+  .brand img {
+    width: 1.5rem;
+  }
+  .nav-feature,
+  .nav-links .compact {
+    padding-inline: 0.5rem;
   }
 }

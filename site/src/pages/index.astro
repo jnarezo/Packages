@@ -1,7 +1,10 @@
 ﻿---
 import "@fontsource-variable/inter";
 import "../styles/site.css";
+import ButtonLink from "../components/ButtonLink";
+import SiteHeader from "../components/SiteHeader";
 
+const tagline = "The missing package manager application for Windows.";
 const repository = "https://github.com/jnarezo/WinPackages";
 const version = "1.1.0";
 const release = `${repository}/releases/tag/v${version}`;
@@ -52,34 +55,25 @@ const features = [
     />
     <link rel="icon" href="/images/icon.png" />
     <link rel="canonical" href={Astro.site} />
-    <title>Packages — The Windows package manager GUI</title>
+    <title>{`Packages | ${tagline}`}</title>
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
-    <header class="site-header">
-      <nav class="wrap" aria-label="Main navigation">
-        <a class="brand" href="#" aria-label="Packages home">
-          <img src="/images/icon.png" alt="" width="32" height="32" /> Packages
-        </a>
-        <div class="nav-links">
-          <a href="#features">Features</a>
-          <a href={repository}>GitHub</a>
-          <a class="button compact" href="#download">Download</a>
-        </div>
-      </nav>
-    </header>
+    <SiteHeader repository={repository} />
 
     <main id="content">
       <section class="hero">
         <div class="wrap">
-          <h1>One place for your Windows packages</h1>
+          <h1>{tagline}</h1>
           <p class="lead">
             Find, install, and update software from WinGet, Scoop, and
             Chocolatey in one native Windows app.
           </p>
           <div class="actions">
-            <a class="button primary" href="#download">Download for Windows</a>
-            <a class="button" href={release}>What’s new in v{version}</a>
+            <ButtonLink variant="primary" href="#download"
+              >Download for Windows</ButtonLink
+            >
+            <ButtonLink href={release}>What’s new in v{version}</ButtonLink>
           </div>
           <figure class="hero-shot">
             <img
@@ -118,58 +112,56 @@ const features = [
             ))
           }
         </div>
-
-        <section
-          class="wrap download"
-          id="download"
-          aria-labelledby="download-title"
-        >
-          <div class="download-panel">
-            <div>
-              <p class="eyebrow">Version {version}</p>
-              <h2 id="download-title">Download Packages</h2>
-              <p>
-                Choose a per-user installer or take the portable version with
-                you.
-              </p>
-            </div>
-            <div class="download-grid">
-              {
-                (["x64", "arm64"] as const).map((architecture) => {
-                  const asset = `${repository}/releases/download/v${version}/Packages-${version}-win-${architecture}`;
-                  return (
-                    <div class="download-option">
-                      <h3>{architecture === "arm64" ? "ARM64" : "x64"}</h3>
-                      <div class="actions">
-                        <a class="button primary" href={`${asset}.msi`}>
-                          Installer
-                        </a>
-                        <a class="button" href={`${asset}-portable.zip`}>
-                          Portable ZIP
-                        </a>
-                      </div>
-                    </div>
-                  );
-                })
-              }
-            </div>
-            <p class="requirements">
-              Requires the matching <a href={runtime}>Windows App Runtime 2.7</a
-              >
-              or a compatible newer 2.x release. Install your preferred package managers
-              separately. The MSI is unsigned. <a href={release}
-                >Release notes and checksums</a
-              >
-            </p>
-          </div>
-        </section>
       </section>
 
-      <footer class="wrap footer">
-        <span>Packages · Open source under GPLv3</span>
-        <a href={repository}>Source on GitHub</a>
-        <a href={`${repository}/issues`}>Report an issue</a>
-      </footer>
+      <section
+        class="wrap download"
+        id="download"
+        aria-labelledby="download-title"
+      >
+        <div class="download-panel">
+          <div>
+            <p class="eyebrow">Version {version}</p>
+            <h2 id="download-title">Download Packages</h2>
+            <p>
+              Choose a per-user installer or take the portable version with you.
+            </p>
+          </div>
+          <div class="download-grid">
+            {
+              (["x64", "arm64"] as const).map((architecture) => {
+                const asset = `${repository}/releases/download/v${version}/Packages-${version}-win-${architecture}`;
+                return (
+                  <div class="download-option">
+                    <h3>{architecture === "arm64" ? "ARM64" : "x64"}</h3>
+                    <div class="actions">
+                      <ButtonLink variant="primary" href={`${asset}.msi`}>
+                        Installer
+                      </ButtonLink>
+                      <ButtonLink href={`${asset}-portable.zip`}>
+                        Portable ZIP
+                      </ButtonLink>
+                    </div>
+                  </div>
+                );
+              })
+            }
+          </div>
+          <p class="requirements">
+            Requires the matching <a href={runtime}>Windows App Runtime 2.7</a>
+            or a compatible newer 2.x release. Install your preferred package managers
+            separately. The MSI is unsigned. <a href={release}
+              >Release notes and checksums</a
+            >
+          </p>
+        </div>
+      </section>
     </main>
+
+    <footer class="wrap footer">
+      <span>Packages · Open source under GPLv3</span>
+      <a href={repository}>Source on GitHub</a>
+      <a href={`${repository}/issues`}>Report an issue</a>
+    </footer>
   </body>
 </html>
