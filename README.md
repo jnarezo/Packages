@@ -16,21 +16,26 @@
 
 ## Features
 
-Search for apps, manage installed packages, and track installs, updates, and removals in one place. Packages uses WinUI 3, follows the system light or dark theme by default, and runs as a standard user.
+- 🪟 **Windows-native.** WinUI 3 app with native x64 and ARM64 binaries; install for your user without admin rights.
+- 📦 **Three managers, one app.** WinGet, Scoop, and Chocolatey, together in one catalog.
+- ⚡ **Quick repeat searches.** Search across managers at once; recent results are cached.
+- 🔎 **Clear package details.** Search by name or ID, filter by manager, sort installed and update lists, and see provider-specific details.
+- 🔄 **Easy upkeep.** Install, remove, update one package, select updates, or choose **Update All**.
+- 📋 **Tasks you can follow.** See live status, cancel queued or running work, copy commands, and open logs.
+- 🧰 **Flexible setup.** Manage sources and Scoop buckets, and show unmanaged programs.
+- 📥 **Compact native binaries.** The unpacked app executable is about 15.6 MB (x64) or 16.1 MB (ARM64).
 
-| Tab | What you can do |
-| --- | --- |
-| Home | Check which package managers are available and jump to common searches. |
-| Discover | Search by name or package ID, filter by manager, and queue installs directly from package cards. |
-| Installed | Browse packages visible to each manager and confirm removals before queuing them. |
-| Updates | Queue an individual update directly, select a group from the visible list, or use Update All across every available manager. |
-| Tasks | Follow the serial operation queue, cancel waiting tasks, copy PowerShell commands, and open logs. |
+## Overview
 
-Each manager keeps its own package identities. A program listed by multiple managers can appear more than once. Scoop searches local buckets and checks updates against their local manifests. Refresh those buckets with `scoop update` to see newly published versions. Chocolatey uses the standard machine-wide installation and prompts for elevation for package operations. WinGet uses the sources configured in App Installer. If a source needs initial setup or agreement acceptance, open WinGet in a terminal to review it.
+Packages brings the package managers already used on Windows into a single desktop workflow. Instead of switching between separate command-line tools to find software, check what is installed, and apply updates, you can use one interface to search catalogs, review package details, queue changes, and inspect their results. The app presents WinGet, Scoop, and Chocolatey together while retaining each manager's own package identity and source information, so the same program can appear as separate entries when multiple managers provide it.
 
-SQLite snapshots are stored in `%LOCALAPPDATA%\Packages\cache.db`. The Refresh button bypasses the cache. The Tasks list lasts for the current session, and logs remain in `%LOCALAPPDATA%\Packages\Logs`.
+Packages is deliberately focused on Windows: one native place for these three major package managers, with a straightforward path from search through install, updates, and removal. That focus keeps the everyday workflow simple while retaining the manager, source, and version details needed to understand each package action.
 
-Open **Settings** at the bottom of the sidebar to choose System, Light, or Dark, open the cache folder in File Explorer, or redetect package managers. Select a card under **Package Managers** to manage WinGet sources, Scoop buckets, or Chocolatey sources. WinGet sources can be updated individually. Chocolatey sources can be enabled or disabled. Source changes apply to the underlying manager and invalidate its Packages cache. Windows may request elevation for WinGet and Chocolatey configuration changes.
+The five main areas follow that workflow. **Home** reports which managers are available and offers common search shortcuts. **Discover** searches by package name or ID, filters by manager, and lets you queue an install from a result. **Installed** lists packages reported by each provider and asks you to confirm before queuing removals. **Updates** supports individual updates, selection of the displayed results, and an **Update All** action. **Tasks** shows queued, running, completed, failed, and cancelled work with command details and logs. Settings adds theme selection, manager detection, cache access, and manager-specific source controls.
+
+The app is organized as eight production projects: a WinUI presentation layer, an application layer for catalog and operation workflows, shared Core contracts, Windows process execution, SQLite infrastructure, and three provider adapters. Catalog reads fan out across the selected managers, while package changes go through a single-reader queue so commands run serially. Provider adapters translate the common package actions into each manager's own commands and behavior; this keeps manager-specific details out of the UI while allowing each provider to handle its own package formats and source configuration.
+
+Cache behavior and manager capabilities follow those underlying tools. Search results use a short-lived in-memory cache, update snapshots are stored in `%LOCALAPPDATA%\Packages\cache.db`, and operation logs remain in `%LOCALAPPDATA%\Packages\Logs`; the **Refresh** button bypasses cached results. Scoop searches local buckets and checks updates against their manifests, so run `scoop update` to refresh bucket data. WinGet uses the sources configured in App Installer; if a source needs initial setup or agreement acceptance, review it in a terminal. Settings can update WinGet sources and enable or disable Chocolatey sources; source changes apply to the underlying manager and invalidate its Packages cache. Chocolatey uses its standard machine-wide installation and requests elevation for package operations. Windows may also request elevation when changing WinGet or Chocolatey configuration. The application runs as a standard user, follows the system light or dark theme by default, and can be installed or run portably; the package managers and Windows App Runtime are installed separately.
 
 ## Install and run
 
