@@ -73,10 +73,27 @@ public sealed partial class PackageRow : ObservableObject
     {
         Package.Provider,
         Package.Source.Equals(Package.Provider, StringComparison.OrdinalIgnoreCase) ? "" : Package.Source,
-        Package.Id, Package.Scope,
-        Package.AvailableVersion.Length == 0 || Action != PackageAction.Update
-            ? Package.Version : $"{Package.Version} → {Package.AvailableVersion}"
+        Package.Id,
+        Package.Provider == "Scoop" ? "" : Package.Scope
     }.Where(value => value.Length > 0));
+
+    public string VersionLabel
+    {
+        get
+        {
+            var current = KnownVersion(Package.Version);
+            var available = Action == PackageAction.Update ? KnownVersion(Package.AvailableVersion) : "";
+            var version = current.Length > 0 && available.Length > 0 ? $"{current} → {available}" : current + available;
+            var scope = Package.Provider == "Scoop" ? Package.Scope : "";
+            return string.Join(" · ", new[] { scope, version }.Where(value => value.Length > 0));
+        }
+    }
+
+    public string TitleVersion => VersionLabel is { Length: > 0 } version ? "\u2002" + version : "";
+    public string AccessibleMetadata => VersionLabel is { Length: > 0 } version ? $"{Metadata} · {version}" : Metadata;
+
+    private static string KnownVersion(string value) =>
+        value.Trim().Equals("Unknown", StringComparison.OrdinalIgnoreCase) ? "" : value.Trim();
 
     public override string ToString() => Name;
 }

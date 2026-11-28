@@ -47,6 +47,15 @@ public sealed partial class WinGetProvider(ProcessRunner runner) : IPackageSourc
             args.AddRange(["--source", package.Source]);
         if (action != PackageAction.Uninstall)
             args.Add("--accept-package-agreements");
+        if (action == PackageAction.Install)
+        {
+            if (package.RequestedVersion is { } version && IsFullIdentifier(version))
+                args.AddRange(["--version", version]);
+            if (package.RequestedArchitecture is "x64" or "x86" or "arm64" or "arm")
+                args.AddRange(["--architecture", package.RequestedArchitecture]);
+            if (package.RequestedScope is "user" or "machine")
+                args.AddRange(["--scope", package.RequestedScope]);
+        }
         args.Add("--accept-source-agreements");
         return new(Executable ?? throw new InvalidOperationException("WinGet is unavailable."), args);
     }

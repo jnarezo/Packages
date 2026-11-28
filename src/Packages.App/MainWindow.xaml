@@ -201,6 +201,7 @@
                     <Grid Grid.Row="3" ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left" VerticalAlignment="Bottom">
                             <ProgressRing x:Name="CatalogProgress" Width="15" Height="15" Visibility="Collapsed" VerticalAlignment="Bottom" />
@@ -211,7 +212,18 @@
                         </StackPanel>
                         <Button x:Name="UpdateSelectedButton" Grid.Column="1" Visibility="Collapsed" VerticalAlignment="Bottom"
                             Style="{ThemeResource AccentButtonStyle}" Click="OnUpdateSelected" />
-                        <Button x:Name="RefreshButton" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        <StackPanel x:Name="CatalogSort" Grid.Column="2" Visibility="Collapsed"
+                                    Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+                            <FontIcon Glyph="&#xE8CB;" FontSize="14" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="Sort By:" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="CatalogSortOrder" SelectedIndex="0" SelectionChanged="OnCatalogSortChanged"
+                                      AutomationProperties.Name="Sort by">
+                                <ComboBoxItem Content="Name (A-Z)" />
+                                <ComboBoxItem Content="Name (Z-A)" />
+                            </ComboBox>
+                        </StackPanel>
+                        <Button x:Name="RefreshButton" Grid.Column="3" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                             Style="{ThemeResource SubtleButtonStyle}" Width="32" Height="32" Padding="0" Click="OnRefresh"
                             ToolTipService.ToolTip="Refresh" AutomationProperties.Name="Refresh">
                             <FontIcon Glyph="&#xE72C;" FontSize="15" />
@@ -246,12 +258,15 @@
                                 <Grid MinHeight="55">
                                     <Button Style="{StaticResource CardButton}" Padding="{x:Bind CardPadding, Mode=OneWay}" VerticalAlignment="Stretch"
                                         Tag="{x:Bind}" Click="OnPackageClicked" AutomationProperties.Name="{x:Bind Name}"
-                                        AutomationProperties.HelpText="{x:Bind Metadata}">
+                                        AutomationProperties.HelpText="{x:Bind AccessibleMetadata}">
                                         <Grid ColumnSpacing="12">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <FontIcon Glyph="&#xE7B8;" Width="24" FontSize="18" />
                                             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                                <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{x:Bind Name}" FontWeight="SemiBold" />
+                                                    <Run Text="{x:Bind TitleVersion}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                </TextBlock>
                                                 <TextBlock Text="{x:Bind Metadata}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                     FontSize="12" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
@@ -285,6 +300,9 @@
                         <TextBlock x:Name="CatalogEmptyText" TextAlignment="Center" Style="{StaticResource SecondaryText}" />
                     </StackPanel>
                 </Grid>
+
+                <ContentControl x:Name="PackageDetailsPage" Visibility="Collapsed"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
 
                 <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" HorizontalScrollBarVisibility="Disabled">
                     <Grid MaxWidth="1160" Margin="36,28,36,32">

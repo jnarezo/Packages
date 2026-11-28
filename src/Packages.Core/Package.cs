@@ -6,7 +6,12 @@ public enum TaskState { Queued, Running, Succeeded, Failed, Cancelled }
 
 public sealed record Package(
     string Provider, string Id, string Name, string Version,
-    string Source = "", string AvailableVersion = "", string Scope = "", bool CanManage = true);
+    string Source = "", string AvailableVersion = "", string Scope = "", bool CanManage = true)
+{
+    public string? RequestedVersion { get; init; }
+    public string? RequestedArchitecture { get; init; }
+    public string? RequestedScope { get; init; }
+}
 
 public sealed record Command(string File, IReadOnlyList<string> Arguments, string? ElevationLog = null,
     string? Label = null, bool RunElevated = false)

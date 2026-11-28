@@ -77,8 +77,10 @@ public sealed partial class ChocolateyProvider(ProcessRunner runner) : IPackageS
 
         var verb = action switch { PackageAction.Install => "install", PackageAction.Update => "upgrade", _ => "uninstall" };
         var log = OperationLogs.NewPath();
-        return new(Executable ?? throw new InvalidOperationException("Chocolatey is unavailable."),
-            [verb, package.Id, "--yes", "--no-progress", $"--log-file={log}"], log);
+        var args = new List<string> { verb, package.Id, "--yes", "--no-progress", $"--log-file={log}" };
+        if (action == PackageAction.Install && package.RequestedVersion is { Length: > 0 } version)
+            args.Add($"--version={version}");
+        return new(Executable ?? throw new InvalidOperationException("Chocolatey is unavailable."), args, log);
     }
 
     public bool IsSuccessfulOperation(int exitCode) => exitCode is 0 or 1641 or 3010;

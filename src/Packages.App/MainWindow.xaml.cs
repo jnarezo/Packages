@@ -94,6 +94,7 @@ public sealed partial class MainWindow : Window
     {
         if (!ready)
             return;
+        ClosePackageDetails();
         var item = args.SelectedItem as NavigationViewItem;
 
         if (section == Catalog.Discover)
@@ -257,13 +258,9 @@ public sealed partial class MainWindow : Window
             .Where(package => page != Catalog.Updates || ProviderFilter.SelectedIndex <= 0 || package.Provider == ProviderSelection)
             .Where(package => filter.Length == 0 || package.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
                 package.Id.Contains(filter, StringComparison.OrdinalIgnoreCase));
-        if (page == Catalog.Discover)
-        {
-            var query = SearchBox.Text.Trim();
-            var normalized = SearchName(query);
-            packages = packages.OrderBy(package => SearchRank(package, query, normalized));
-        }
-        var shown = packages.ToArray();
+        var shown = (CatalogSortOrder.SelectedIndex == 1
+            ? packages.OrderByDescending(package => package.Name, StringComparer.CurrentCultureIgnoreCase)
+            : packages.OrderBy(package => package.Name, StringComparer.CurrentCultureIgnoreCase)).ToArray();
         if (!packageRows.Select(row => row.Package).SequenceEqual(shown))
         {
             var selection = packageRows.Where(row => row.IsSelected).Select(row => PackageIdentity(row.Package)).ToHashSet();
@@ -285,6 +282,7 @@ public sealed partial class MainWindow : Window
         CatalogProgress.Visibility = Show(loading);
         var count = packageRows.Length;
         RefreshButton.Visibility = Show(count > 0);
+        CatalogSort.Visibility = RefreshButton.Visibility;
         var prompt = page == Catalog.Discover && string.IsNullOrWhiteSpace(SearchBox.Text);
         ResultCount.Text = count == 0 && loading ? "Searching package managers…" :
             count != 0 ? $"{count:N0} {(count == 1 ? "package" : "packages")}" : "";
@@ -302,17 +300,11 @@ public sealed partial class MainWindow : Window
                 ? "Try a different search or package manager." : "";
     }
 
-    private static int SearchRank(Package package, string query, string normalized)
+    private void OnCatalogSortChanged(object sender, SelectionChangedEventArgs args)
     {
-        if (package.Id.Equals(query, StringComparison.OrdinalIgnoreCase) ||
-            package.Name.Equals(query, StringComparison.OrdinalIgnoreCase))
-            return 0;
-        if (normalized.Length != 0 && SearchName(package.Name).Equals(normalized, StringComparison.OrdinalIgnoreCase))
-            return 1;
-        return 2;
+        if (ready && !switching)
+            RenderCatalog();
     }
-
-    private static string SearchName(string value) => new(value.Where(char.IsLetterOrDigit).ToArray());
 
     private static string FirstLine(string text)
     {
@@ -347,38 +339,6 @@ public sealed partial class MainWindow : Window
         }
 
         await EnqueueAsync(row.Action, [row.Package]);
-    }
-
-    private async Task ShowPackageAsync(PackageRow row)
-    {
-        var details = new StackPanel { Spacing = 9 };
-        foreach (var (label, value) in new[]
-        {
-            ("Package ID", row.Package.Id), ("Manager", row.Package.Provider), ("Source", row.Package.Source),
-            ("Scope", row.Package.Scope), ("Version", row.Package.Version), ("Available version", row.Package.AvailableVersion)
-        })
-        {
-            if (value.Length == 0)
-                continue;
-            details.Children.Add(new TextBlock { Text = $"{label}\n{value}", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-        }
-        if (!row.CanManage)
-            details.Children.Add(new TextBlock
-            {
-                Text = row.Package.Provider == WinGetProvider.Unmanaged
-                    ? "WinGet found no matching package in its sources."
-                    : "This result has an incomplete package identifier.",
-                TextWrapping = TextWrapping.Wrap
-            });
-        else if (row.Package.Provider == "WinGet" && row.Action != PackageAction.Uninstall)
-            details.Children.Add(new TextBlock
-            {
-                Text = "Continuing accepts any license and source agreements required by WinGet for this task.",
-                TextWrapping = TextWrapping.Wrap
-            });
-
-        if (await DialogAsync(row.Name, details, row.CanManage ? row.ActionLabel : null) == ContentDialogResult.Primary)
-            await RunPackageActionAsync(row);
     }
 
     private static (string Provider, string Id, string Source, string Scope) PackageIdentity(Package package) =>
@@ -625,6 +585,7 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        ClosePackageDetails();
         closed = true;
         sourceRead?.Cancel();
         read?.Cancel();
