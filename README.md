@@ -37,7 +37,7 @@ Open **Settings** at the bottom of the sidebar to choose System, Light, or Dark,
 Download the x64 or ARM64 build for your PC from [GitHub Releases](https://github.com/jnarezo/WinPackages/releases). Install the [Windows App Runtime 2.7](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) or a compatible newer 2.x revision for that architecture. Each release format includes the Native AOT application. The runtime and any package managers are installed separately.
 
 - **Portable ZIP**. Extract the entire archive and open `Packages.exe`.
-- **MSI**. Run the Windows Installer package to install Packages under Program Files and add its Start menu shortcut. The installer is unsigned and requires administrator privileges.
+- **MSI**. Run the unsigned Windows Installer package to install Packages under `%LOCALAPPDATA%\Programs\Packages` and add a Start menu shortcut for your account. Installing Packages does not require administrator privileges. If you installed the all-users MSI for Packages 1.0.0, uninstall it from Windows Settings before running the new MSI. Your settings are stored separately in your user profile.
 
 ## Build from source
 
