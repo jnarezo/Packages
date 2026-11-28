@@ -17,6 +17,7 @@ export default function SiteHeader({ repository }: { repository: string }) {
               Packages
             </NavigationMenu.Link>
           </NavigationMenu.Item>
+          <li className="nav-divider" aria-hidden="true" />
           <NavigationMenu.Item>
             <NavigationMenu.Link className="nav-feature" href="#features">
               Features
