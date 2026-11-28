@@ -4,9 +4,10 @@ import "../styles/site.css";
 import ButtonLink from "../components/ButtonLink";
 import SiteHeader from "../components/SiteHeader";
 
-const tagline = "The missing package manager application for Windows.";
-const repository = "https://github.com/jnarezo/WinPackages";
+const tagline = "The missing Windows package manager.";
+const repository = "https://github.com/jnarezo/Packages";
 const version = "1.1.0";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const release = `${repository}/releases/tag/v${version}`;
 const runtime =
   "https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads";
@@ -53,13 +54,13 @@ const features = [
       content="#212121"
       media="(prefers-color-scheme: dark)"
     />
-    <link rel="icon" href="/images/icon.png" />
-    <link rel="canonical" href={Astro.site} />
+    <link rel="icon" href={`${base}images/icon.png`} />
+    {Astro.site && <link rel="canonical" href={new URL(base, Astro.site)} />}
     <title>{`Packages | ${tagline}`}</title>
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
-    <SiteHeader repository={repository} />
+    <SiteHeader repository={repository} base={base} />
     <script>
       const header = document.querySelector<HTMLElement>(".site-header");
 
@@ -90,7 +91,7 @@ const features = [
           </div>
           <figure class="hero-shot">
             <img
-              src="/images/listing.png"
+              src={`${base}images/listing.png`}
               alt="Packages catalog with app icons, package names, and manager details"
               width="1106"
               height="753"
@@ -115,7 +116,7 @@ const features = [
                   <p>{feature.description}</p>
                 </div>
                 <img
-                  src={`/images/${feature.image}.png`}
+                  src={`${base}images/${feature.image}.png`}
                   alt={feature.alt}
                   width="1106"
                   height="753"
@@ -147,7 +148,7 @@ const features = [
                   <div class="download-option">
                     <h3>
                       {architecture === "arm64" ? "ARM64" : "x64"}{" "}
-                      <span class="download-version">v{version}</span>
+                      <span class="download-version">(v{version})</span>
                     </h3>
                     <div class="actions">
                       <ButtonLink variant="primary" href={`${asset}.msi`}>

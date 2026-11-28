@@ -2,7 +2,13 @@ import * as NavigationMenu from "@radix-ui/react-navigation-menu";
 import { SiGithub } from "react-icons/si";
 import ButtonLink from "./ButtonLink";
 
-export default function SiteHeader({ repository }: { repository: string }) {
+export default function SiteHeader({
+  repository,
+  base,
+}: {
+  repository: string;
+  base: string;
+}) {
   return (
     <header className="site-header">
       <NavigationMenu.Root className="wrap" aria-label="Main navigation">
@@ -10,10 +16,15 @@ export default function SiteHeader({ repository }: { repository: string }) {
           <NavigationMenu.Item>
             <NavigationMenu.Link
               className="brand"
-              href="/"
+              href={base}
               aria-label="Packages home"
             >
-              <img src="/images/icon.png" alt="" width="32" height="32" />
+              <img
+                src={`${base}images/icon.png`}
+                alt=""
+                width="32"
+                height="32"
+              />
               <span className="brand-title">Packages</span>
             </NavigationMenu.Link>
           </NavigationMenu.Item>

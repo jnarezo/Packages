@@ -24,12 +24,11 @@ Run `pnpm format` to apply formatting. Use Conventional Commit messages.
 
 ## GitHub Pages
 
-Publish this branch’s site source to the default branch of
-`packages/packages.github.io` and select **GitHub Actions** under
-**Settings → Pages → Source**. Run the **GitHub Pages** workflow manually if the
-first push occurred before setting the source. The workflow validates changes,
-builds the static site, and deploys default-branch builds from that repository
-to the root of `https://packages.github.io/`.
+Push changes to the `landing` branch of `jnarezo/Packages`. The **GitHub Pages**
+workflow checks the site, reads the configured Pages URL and base path, and
+deploys the resulting static build to `https://fishcake.dev/Packages/`.
+The repository uses **GitHub Actions** as its Pages source and allows
+`landing` deployments to the `github-pages` environment.
 
 When issuing a new release, update the version in `site/src/pages/index.astro`
 and confirm that the four download filenames and runtime requirements match
