@@ -128,6 +128,10 @@ img {
   font-weight: 600;
   font-size: 1.25rem;
 }
+.brand-title {
+  line-height: 1.15;
+  transform: translateY(-1px);
+}
 nav a {
   color: var(--text);
   text-decoration: none;

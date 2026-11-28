@@ -14,7 +14,7 @@ export default function SiteHeader({ repository }: { repository: string }) {
               aria-label="Packages home"
             >
               <img src="/images/icon.png" alt="" width="32" height="32" />
-              Packages
+              <span className="brand-title">Packages</span>
             </NavigationMenu.Link>
           </NavigationMenu.Item>
           <li className="nav-divider" aria-hidden="true" />
