@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Packages.Application;
 using Packages.Core;
 
@@ -68,6 +69,12 @@ public sealed partial class PackageRow : ObservableObject
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CardGlyphVisibility))]
+    public partial ImageSource? CardLogo { get; set; }
+
+    public Visibility CardGlyphVisibility => CardLogo is null ? Visibility.Visible : Visibility.Collapsed;
 
     public string Metadata => string.Join("  ·  ", new[]
     {

@@ -256,6 +256,8 @@ public sealed partial class MainWindow
                         await bitmap.SetSourceAsync(bitmapStream);
                         token.ThrowIfCancellationRequested();
                         icon.Source = bitmap;
+                        if (ChocolateyCardLogoPath(package) is { } cardPath)
+                            await CacheChocolateyCardLogoAsync(path, cardPath, pageToken);
                     }
                 }
                 if (data.Fields.Count == 0 && data.Links.Count == 0 && string.IsNullOrWhiteSpace(data.Document) && data.Directory is null)

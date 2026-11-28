@@ -261,7 +261,11 @@
                                         AutomationProperties.HelpText="{x:Bind AccessibleMetadata}">
                                         <Grid ColumnSpacing="12">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                            <FontIcon Glyph="&#xE7B8;" Width="24" FontSize="18" />
+                                            <Grid Width="24" Height="24">
+                                                <FontIcon Glyph="&#xE7B8;" FontSize="18" Visibility="{x:Bind CardGlyphVisibility, Mode=OneWay}" />
+                                                <Image Source="{x:Bind CardLogo, Mode=OneWay}" Width="24" Height="24"
+                                                       Stretch="Uniform" Loaded="OnPackageCardLogoLoaded" Tag="{x:Bind}" />
+                                            </Grid>
                                             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                                                 <TextBlock TextTrimming="CharacterEllipsis">
                                                     <Run Text="{x:Bind Name}" FontWeight="SemiBold" />
