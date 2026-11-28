@@ -53,6 +53,11 @@
 * {
   box-sizing: border-box;
 }
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
 body {
   margin: 0;
   line-height: 1.55;
@@ -114,6 +119,9 @@ nav a {
   gap: 0.65rem;
   list-style: none;
   font-size: 0.9375rem;
+}
+.nav-links > :first-child {
+  margin-inline-end: clamp(0.5rem, 2vw, 1.5rem);
 }
 .nav-feature {
   display: block;
