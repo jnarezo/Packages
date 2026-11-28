@@ -39,6 +39,20 @@ Download the x64 or ARM64 build for your PC from [GitHub Releases](https://githu
 - **Portable ZIP**. Extract the entire archive and open `Packages.exe`.
 - **MSI**. Run the unsigned Windows Installer package to install Packages under `%LOCALAPPDATA%\Programs\Packages` and add a Start menu shortcut for your account. Installing Packages does not require administrator privileges. If you installed the all-users MSI for Packages 1.0.0, uninstall it from Windows Settings before running the new MSI. Your settings are stored separately in your user profile.
 
+## Screenshots
+
+### Discover packages
+
+![Packages Discover page showing search results for 7z and install buttons](docs/screenshots/discover.png)
+
+### View installed packages
+
+![Packages Installed page showing installed packages and remove buttons](docs/screenshots/installed.png)
+
+### View available updates
+
+![Packages Updates page showing packages with available updates and update buttons](docs/screenshots/updates.png)
+
 ## Build from source
 
 Use Windows 11 with the .NET 10 SDK, a Windows SDK, and the Visual Studio C++ desktop build tools for Native AOT linking.
@@ -86,20 +100,6 @@ To use the built-in token, enable **Allow GitHub Actions to create and approve p
 ## Contributing
 
 Report a bug or propose a change in [GitHub Issues](https://github.com/jnarezo/WinPackages/issues). See [Build from source](#build-from-source) for the local build and test commands.
-
-## Screenshots
-
-### Discover packages
-
-![Packages Discover page showing search results for 7z and install buttons](docs/screenshots/discover.png)
-
-### View installed packages
-
-![Packages Installed page showing installed packages and remove buttons](docs/screenshots/installed.png)
-
-### View available updates
-
-![Packages Updates page showing packages with available updates and update buttons](docs/screenshots/updates.png)
 
 ## License
 
