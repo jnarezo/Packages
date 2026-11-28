@@ -246,12 +246,18 @@ h3 {
   text-wrap: pretty;
 }
 .hero-shot {
-  width: min(100%, 55rem);
+  width: min(100%, 68rem);
   margin: clamp(2.5rem, 5vw, 4.25rem) auto 0;
   border: 1px solid var(--stroke);
   border-radius: var(--overlay-radius);
   overflow: hidden;
   box-shadow: 0 20px 54px rgb(0 0 0 / 28%);
+  mask-image: linear-gradient(
+    to bottom,
+    #000 66%,
+    rgb(0 0 0 / 40%) 90%,
+    transparent
+  );
 }
 .hero-shot img {
   width: 100%;
