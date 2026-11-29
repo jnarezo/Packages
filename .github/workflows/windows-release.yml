@@ -63,7 +63,7 @@ jobs:
           compression-level: 0
 
   publish:
-    name: Verify and attach release assets
+    name: Verify, attach, and publish release assets
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -76,6 +76,7 @@ jobs:
           path: release
           merge-multiple: true
       - name: Verify and publish
+        shell: bash
         working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,7 +86,11 @@ jobs:
         run: |
           stem="Packages-${RELEASE_TAG#v}-win"
           files=("$stem-x64-portable.zip" "$stem-x64.msi" "$stem-arm64-portable.zip" "$stem-arm64.msi")
-          gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null
+          is_draft=$(gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json isDraft --jq .isDraft)
+          if [[ "$is_draft" != true ]]; then
+            echo "Release $RELEASE_TAG is already published. Skipping asset upload."
+            exit 0
+          fi
           for file in "${files[@]}"; do
             test -s "$file"
             if [ "$VERIFY_PROVENANCE" = "true" ]; then
@@ -93,4 +98,5 @@ jobs:
             fi
           done
           sha256sum "${files[@]}" > SHA256SUMS.txt
-          gh release upload "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt --clobber
+          gh release upload "$RELEASE_TAG" "${files[@]}" SHA256SUMS.txt --repo "$GH_REPO" --clobber
+          gh release edit "$RELEASE_TAG" --repo "$GH_REPO" --draft=false

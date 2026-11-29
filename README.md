@@ -95,7 +95,9 @@ The app project owns the WinUI presentation. The application project coordinates
 
 GitHub Actions runs the test suite, NuGet Audit, and the x64 Native AOT build with a dependency license inventory on pull requests to `main` and pushes to `main`.
 
-Use Conventional Commit messages, or Conventional Commit PR titles when squash merging. A `fix:` bumps the patch version, a `feat:` bumps the minor version, and a breaking change marked with `!` or a `BREAKING CHANGE:` footer bumps the major version. Release Please opens release PRs that update the changelog and `version.txt`. After the PR is merged, the Windows release workflow runs on the exact release tag. It uploads the x64 and ARM64 ZIPs and MSIs with `SHA256SUMS.txt`.
+Use Conventional Commit messages, or Conventional Commit PR titles when squash merging. A `fix:` bumps the patch version, a `feat:` bumps the minor version, and a breaking change marked with `!` or a `BREAKING CHANGE:` footer bumps the major version. Release Please opens release PRs that update the changelog and `version.txt`. After the PR merges, Release Please creates the tag and a draft GitHub release. The Windows release workflow builds from that tag, verifies and uploads the x64 and ARM64 ZIPs and MSIs with `SHA256SUMS.txt`, then publishes the draft.
+
+If packaging fails, the release stays in draft. Re-run the failed Windows release jobs or dispatch `windows-release.yml` on the same tag to finish publishing.
 
 Verify a download with `Get-FileHash <download> -Algorithm SHA256` against `SHA256SUMS.txt`. For GitHub build provenance, replace the example tag and filename with the ones you downloaded.
 
